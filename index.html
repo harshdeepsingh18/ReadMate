@@ -131,6 +131,39 @@
 
 <div class="pop" id="pop" role="dialog" aria-live="polite"><b id="pw"></b><p id="pd"></p><button id="ps"><svg class="i" style="width:16px;height:16px"><use href="#vol"/></svg>Hear it</button></div>
 
+<section class="reader-chat-panel" id="reader-chat-panel" aria-label="Read Mate AI chat" aria-hidden="true" hidden>
+  <header class="reader-chat-header">
+    <span class="reader-chat-avatar" aria-hidden="true"><svg class="i"><use href="#sparkle"/></svg></span>
+    <div class="reader-chat-heading">
+      <strong>Read Mate AI</strong>
+      <span><i aria-hidden="true"></i>AI Assistant</span>
+    </div>
+    <button class="reader-chat-close" id="reader-chat-close" type="button" aria-label="Close Read Mate AI chat">
+      <svg class="i" aria-hidden="true"><use href="#x"/></svg>
+    </button>
+  </header>
+  <div class="reader-chat-messages" id="reader-chat-messages" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0">
+    <p class="reader-chat-welcome">Hello! I'm your Read Mate AI assistant. Ask me anything about your study material.</p>
+  </div>
+  <p class="reader-chat-error" id="reader-chat-error" role="alert" hidden></p>
+  <div class="reader-chat-typing" id="reader-chat-typing" role="status" hidden>
+    <span class="reader-chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span>Read Mate AI is typing…</span>
+  </div>
+  <form class="reader-chat-form" id="reader-chat-form">
+    <label class="sr-only" for="reader-chat-input">Message Read Mate AI</label>
+    <textarea id="reader-chat-input" rows="1" maxlength="4000" placeholder="Ask about this material…" required></textarea>
+    <button type="submit" id="reader-chat-send" aria-label="Send message">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+    </button>
+  </form>
+</section>
+<button class="reader-chat-launcher" id="reader-chat-launcher" type="button"
+  aria-label="Ask Read Mate AI" aria-expanded="false" aria-controls="reader-chat-panel"
+  data-tooltip="Ask Read Mate AI">
+  <svg class="i" aria-hidden="true"><use href="#sparkle"/></svg>
+</button>
+
 <div class="dock" role="group" aria-label="Reading controls">
   <div class="player-play">
     <span class="player-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="8" rx="2"/><rect x="17" y="12" width="4" height="8" rx="2"/></svg></span>

@@ -29,11 +29,19 @@ Summaries and simplified text are generated from the saved text of the currently
 
 PDF text is extracted from every page with PyMuPDF before it is saved.
 
+## General AI chat
+
+Signed-in students can open **AI Chat** from the home page to ask general, educational, or programming questions. Chat conversations and messages are saved per student in SQLite, so students can reopen a conversation and ask follow-up questions. Chat uses the same server-side Gemini key and model as the Reader tools; it does not include PDF content unless the student types it into the chat.
+
+The Reader also has a floating **Read Mate AI** assistant. It receives the currently open, account-owned reading material as context and keeps its conversation in browser memory for that page session; those widget messages are not saved as standalone chat conversations.
+
 ## API overview
 
 - `POST /api/signup`, `POST /api/login`, `POST /api/logout`, `GET /api/me`
+- `GET /chat`, `GET /api/chats`, `GET /api/chats/<id>`, `POST /api/chats/messages`
 - `POST /api/materials/upload`, `POST /api/materials/text`, `GET /api/materials`
 - `GET /api/materials/<id>`, `POST /api/materials/<id>/summary`, `POST /api/materials/<id>/ask`, `DELETE /api/materials/<id>`
+- `POST /api/materials/<id>/chat` for contextual, page-session Reader chat
 - `GET /api/profiles`, `POST /api/profiles`, `PUT /api/profiles/<id>`, `DELETE /api/profiles/<id>`
 
 Authenticated API routes use the Flask session cookie. The browser session cookie is HTTP-only and uses `SameSite=Lax`.

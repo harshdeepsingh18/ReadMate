@@ -92,6 +92,9 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertEqual(reader.status_code, 200)
         self.assertIn(b'class="summary-panel"', reader.data)
         self.assertIn(b"AI Summary", reader.data)
+        self.assertIn(b'class="reader-chat-launcher"', reader.data)
+        self.assertIn(b"Ask Read Mate AI", reader.data)
+        self.assertIn(b"Hello! I'm your Read Mate AI assistant.", reader.data)
         reader.close()
         self.assertIn("Plants use sunlight", self.client.get(
             "/api/materials/" + str(material_id)
@@ -99,6 +102,87 @@ class ReadAbleApiTests(unittest.TestCase):
         self.client.post("/api/logout")
         self.signup("other@example.com", "Other Student")
         self.assertEqual(self.client.get("/api/materials/" + str(material_id)).status_code, 404)
+
+    def test_reader_chat_uses_owned_document_context_and_page_session_history(self):
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text",
+            json={"title": "Moon phases", "text": "The Moon reflects sunlight. It orbits Earth."},
+        ).get_json()
+        gemini_response = io.BytesIO(json.dumps({
+            "candidates": [{
+                "content": {"parts": [{"text": "The Moon reflects sunlight toward Earth."}]}
+            }]
+        }).encode("utf-8"))
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", return_value=gemini_response) as send:
+                response = self.client.post(
+                    "/api/materials/{}/chat".format(material["id"]),
+                    json={
+                        "message": "Why can I see the Moon?",
+                        "history": [
+                            {"role": "user", "content": "What does the Moon do?"},
+                            {"role": "assistant", "content": "It reflects sunlight."},
+                        ],
+                    },
+                )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertIn("reflects sunlight", response.get_json()["reply"])
+        self.assertNotIn("test-key", response.get_data(as_text=True))
+        gemini_request = send.call_args.args[0]
+        payload = json.loads(gemini_request.data)
+        self.assertEqual(
+            [item["role"] for item in payload["contents"]],
+            ["user", "model", "user"],
+        )
+        self.assertIn("The Moon reflects sunlight. It orbits Earth.",
+                      payload["systemInstruction"]["parts"][0]["text"])
+        self.assertIn("beginner-friendly", payload["systemInstruction"]["parts"][0]["text"])
+        self.assertEqual(gemini_request.get_header("X-goog-api-key"), "test-key")
+        with readable.get_db() as db:
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM chat_conversations").fetchone()[0],
+                0,
+            )
+
+        self.assertEqual(
+            self.client.post(
+                "/api/materials/{}/chat".format(material["id"]),
+                json={"message": "Hi", "history": [{"role": "assistant", "content": "Hello"}]},
+            ).status_code,
+            400,
+        )
+        self.client.post("/api/logout")
+        self.signup("other@example.com", "Other Student")
+        with patch.object(readable, "urlopen") as send:
+            denied = self.client.post(
+                "/api/materials/{}/chat".format(material["id"]),
+                json={"message": "Tell me about the Moon."},
+            )
+        self.assertEqual(denied.status_code, 404)
+        send.assert_not_called()
+
+    def test_reader_chat_requires_login_and_reports_gemini_errors(self):
+        self.assertEqual(
+            self.client.post("/api/materials/1/chat", json={"message": "Hello"}).status_code,
+            401,
+        )
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text", json={"text": "A short reading."}
+        ).get_json()
+        path = "/api/materials/{}/chat".format(material["id"])
+        self.assertEqual(self.client.post(path, json={"message": " "}).status_code, 400)
+        self.assertEqual(
+            self.client.post(path, json={"message": "Hello", "history": [{"role": "nope"}]}).status_code,
+            400,
+        )
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", side_effect=URLError("offline")):
+                response = self.client.post(path, json={"message": "Explain the reading."})
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("Could not reach", response.get_json()["error"])
 
     def test_profiles_save_settings_and_reject_invalid_values(self):
         self.signup()
@@ -176,6 +260,122 @@ class ReadAbleApiTests(unittest.TestCase):
         prompt = json.loads(request.data)["contents"][0]["parts"][0]["text"]
         self.assertIn("Plants use sunlight to make food.", prompt)
         self.assertNotIn("test-key", prompt)
+
+    def test_chat_page_and_api_require_authentication(self):
+        response = self.client.get("/chat")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/signup")
+        self.assertEqual(self.client.get("/api/chats").status_code, 401)
+        self.assertEqual(
+            self.client.post("/api/chats/messages", json={"message": "Hello"}).status_code,
+            401,
+        )
+
+        self.signup()
+        response = self.client.get("/chat")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"AI Chat", response.data)
+        self.assertIn(b"New chat", response.data)
+        self.assertNotIn(b"GEMINI_API_KEY", response.data)
+
+    def test_chat_saves_followups_and_sends_only_conversation_history(self):
+        self.signup()
+        responses = [
+            io.BytesIO(json.dumps({
+                "candidates": [{
+                    "content": {"parts": [{"text": "A variable stores a value."}]}
+                }]
+            }).encode("utf-8")),
+            io.BytesIO(json.dumps({
+                "candidates": [{
+                    "content": {"parts": [{"text": "For example, age could store 12."}]}
+                }]
+            }).encode("utf-8")),
+        ]
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", side_effect=responses) as send:
+                first = self.client.post(
+                    "/api/chats/messages",
+                    json={"message": "What is a variable in programming?"},
+                )
+                conversation_id = first.get_json()["conversation_id"]
+                second = self.client.post(
+                    "/api/chats/messages",
+                    json={
+                        "conversation_id": conversation_id,
+                        "message": "Can you give me an example?",
+                    },
+                )
+
+        self.assertEqual(first.status_code, 201, first.get_json())
+        self.assertEqual(second.status_code, 201, second.get_json())
+        self.assertEqual(len(second.get_json()["messages"]), 2)
+        self.assertEqual(second.get_json()["messages"][1]["role"], "assistant")
+        first_request = json.loads(send.call_args_list[0].args[0].data)
+        followup_request = json.loads(send.call_args_list[1].args[0].data)
+        self.assertEqual(
+            first_request["contents"],
+            [{"role": "user", "parts": [{"text": "What is a variable in programming?"}]}],
+        )
+        self.assertEqual(
+            [item["role"] for item in followup_request["contents"]],
+            ["user", "model", "user"],
+        )
+        self.assertIn("A variable stores a value.", followup_request["contents"][1]["parts"][0]["text"])
+        self.assertIn("systemInstruction", followup_request)
+        self.assertEqual(send.call_args_list[0].args[0].get_header("X-goog-api-key"), "test-key")
+        self.assertNotIn("test-key", first.get_data(as_text=True))
+
+        chats = self.client.get("/api/chats").get_json()
+        self.assertEqual(len(chats), 1)
+        thread = self.client.get("/api/chats/{}".format(conversation_id))
+        self.assertEqual(thread.status_code, 200)
+        self.assertEqual(len(thread.get_json()["messages"]), 4)
+
+        self.client.post("/api/logout")
+        self.signup("other@example.com", "Other Student")
+        self.assertEqual(self.client.get("/api/chats").get_json(), [])
+        self.assertEqual(self.client.get("/api/chats/{}".format(conversation_id)).status_code, 404)
+        with patch.object(readable, "urlopen") as send:
+            denied = self.client.post(
+                "/api/chats/messages",
+                json={"conversation_id": conversation_id, "message": "More, please."},
+            )
+        self.assertEqual(denied.status_code, 404)
+        send.assert_not_called()
+
+    def test_chat_validates_messages_and_does_not_save_failed_requests(self):
+        self.signup()
+        self.assertEqual(
+            self.client.post("/api/chats/messages", json={"message": "  "}).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/chats/messages",
+                json={"message": "x" * (readable.MAX_CHAT_MESSAGE_CHARS + 1)},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/chats/messages",
+                json={"conversation_id": True, "message": "Hello"},
+            ).status_code,
+            400,
+        )
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            missing_key = self.client.post(
+                "/api/chats/messages", json={"message": "A question"}
+            )
+        self.assertEqual(missing_key.status_code, 503)
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", side_effect=URLError("offline")):
+                failed = self.client.post(
+                    "/api/chats/messages", json={"message": "A question"}
+                )
+        self.assertEqual(failed.status_code, 502)
+        self.assertEqual(self.client.get("/api/chats").get_json(), [])
 
     def test_simplify_and_ask_ai_use_the_owned_document(self):
         self.signup()

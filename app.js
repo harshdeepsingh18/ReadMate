@@ -186,6 +186,85 @@ $('#copy-summary').addEventListener('click',function(){
     $('#summary-copy-status').textContent='Could not copy the summary. Please try again.';
   });
 });
+var readerChatHistory=[],readerChatCloseTimer=null;
+var readerChatPanel=$('#reader-chat-panel');
+var readerChatLauncher=$('#reader-chat-launcher');
+function setReaderChatOpen(open){
+  if(readerChatCloseTimer){clearTimeout(readerChatCloseTimer);readerChatCloseTimer=null}
+  readerChatLauncher.setAttribute('aria-expanded',String(open));
+  readerChatPanel.setAttribute('aria-hidden',String(!open));
+  if(open){
+    readerChatPanel.hidden=false;
+    requestAnimationFrame(function(){
+      readerChatPanel.classList.add('is-open');
+      $('#reader-chat-input').focus();
+      var list=$('#reader-chat-messages');
+      list.scrollTop=list.scrollHeight;
+    });
+  }else{
+    readerChatPanel.classList.remove('is-open');
+    readerChatCloseTimer=setTimeout(function(){
+      if(readerChatLauncher.getAttribute('aria-expanded')==='false')readerChatPanel.hidden=true;
+    },220);
+    readerChatLauncher.focus();
+  }
+}
+function appendReaderChatMessage(role,text){
+  var message=document.createElement('div');
+  message.className='reader-chat-bubble reader-chat-bubble-'+role;
+  message.textContent=text;
+  $('#reader-chat-messages').append(message);
+  var list=$('#reader-chat-messages');
+  list.scrollTop=list.scrollHeight;
+}
+readerChatLauncher.addEventListener('click',function(){
+  setReaderChatOpen(readerChatLauncher.getAttribute('aria-expanded')!=='true');
+});
+$('#reader-chat-close').addEventListener('click',function(){setReaderChatOpen(false)});
+$('#reader-chat-form').addEventListener('submit',function(event){
+  event.preventDefault();
+  var input=$('#reader-chat-input'),message=input.value.trim();
+  if(!message)return;
+  var materialId=new URLSearchParams(location.search).get('id');
+  var sendButton=$('#reader-chat-send'),typing=$('#reader-chat-typing'),error=$('#reader-chat-error');
+  error.hidden=true;
+  appendReaderChatMessage('user',message);
+  input.value='';
+  input.disabled=true;
+  sendButton.disabled=true;
+  typing.hidden=false;
+  fetch('/api/materials/'+encodeURIComponent(materialId)+'/chat',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({message:message,history:readerChatHistory})
+  }).then(function(response){
+    return response.json().catch(function(){return {error:'The server returned an invalid response.'}})
+      .then(function(data){
+        if(!response.ok)throw new Error(data.error||'Read Mate AI is unavailable right now.');
+        return data;
+      });
+  }).then(function(data){
+    if(typeof data.reply!=='string'||!data.reply.trim())
+      throw new Error('Read Mate AI returned an empty reply. Please try again.');
+    readerChatHistory.push({role:'user',content:message},{role:'assistant',content:data.reply});
+    if(readerChatHistory.length>12)readerChatHistory=readerChatHistory.slice(-12);
+    appendReaderChatMessage('assistant',data.reply);
+  }).catch(function(problem){
+    error.textContent=problem.message||'Sorry, I could not get a reply. Please try again.';
+    error.hidden=false;
+  }).finally(function(){
+    typing.hidden=true;
+    input.disabled=false;
+    sendButton.disabled=false;
+    input.focus();
+  });
+});
+$('#reader-chat-input').addEventListener('keydown',function(event){
+  if(event.key==='Enter'&&!event.shiftKey){
+    event.preventDefault();
+    $('#reader-chat-form').requestSubmit();
+  }
+});
 function sentenceSegments(text){
   if(window.Intl&&Intl.Segmenter){
     return Array.from(new Intl.Segmenter(undefined,{granularity:'sentence'}).segment(text),function(part){

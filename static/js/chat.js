@@ -113,7 +113,11 @@
       });
       chatInput.value = "";
       window.history.replaceState(null, "", "/chat?id=" + encodeURIComponent(conversationId));
-      await loadChats();
+      await loadChats().catch(function (historyError) {
+        historyStatus.textContent =
+          "Your reply was sent, but the conversation list could not refresh: " +
+          historyError.message;
+      });
       messages.scrollTop = messages.scrollHeight;
     } catch (error) {
       errorMessage.textContent = error.message || "Could not send your message. Please try again.";
