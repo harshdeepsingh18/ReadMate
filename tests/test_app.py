@@ -1,0 +1,138 @@
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+import app as readable
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+
+class ReadAbleApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.original_database = readable.DATABASE
+        readable.DATABASE = Path(self.temp_dir.name) / "test.db"
+        readable.app.config.update(TESTING=True, SECRET_KEY="test-secret")
+        readable.init_db()
+        self.client = readable.app.test_client()
+
+    def tearDown(self):
+        readable.DATABASE = self.original_database
+        self.temp_dir.cleanup()
+
+    def signup(self, email="student@example.com", name="Student"):
+        return self.client.post(
+            "/api/signup",
+            json={"name": name, "email": email, "password": "secure-pass-123"},
+        )
+
+    def test_auth_and_home_pages_render_with_existing_assets(self):
+        self.assertIn(b"Make your study material easier to read", self.client.get("/login").data)
+        self.assertEqual(self.client.get("/signup").status_code, 200)
+        asset = self.client.get("/static/css/app.css")
+        self.assertEqual(asset.status_code, 200)
+        asset.close()
+        self.signup()
+        home = self.client.get("/home")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn(b"Welcome back, Student", home.data)
+
+    def test_authentication_and_password_hashing(self):
+        self.assertEqual(self.client.get("/home").status_code, 302)
+        self.assertEqual(self.client.get("/reader?id=1").status_code, 302)
+        self.assertEqual(self.client.get("/api/materials").status_code, 401)
+        response = self.signup()
+        self.assertEqual(response.status_code, 201)
+        with readable.get_db() as db:
+            user = db.execute("SELECT password_hash FROM users").fetchone()
+        self.assertNotEqual(user["password_hash"], "secure-pass-123")
+        self.assertTrue(readable.check_password_hash(user["password_hash"], "secure-pass-123"))
+        self.assertEqual(self.signup().status_code, 409)
+        self.client.post("/api/logout")
+        self.assertEqual(self.client.post(
+            "/api/login",
+            json={"identity": "student@example.com", "password": "wrong-password"},
+        ).status_code, 401)
+        self.assertEqual(self.client.post(
+            "/api/login",
+            json={"identity": "student@example.com", "password": "secure-pass-123"},
+        ).status_code, 200)
+
+    def test_materials_are_owned_by_the_signed_in_student(self):
+        self.assertEqual(self.signup().status_code, 201)
+        created = self.client.post(
+            "/api/materials/text",
+            json={"title": "Biology", "text": "Plants use sunlight.\n\nThis is another paragraph."},
+        )
+        self.assertEqual(created.status_code, 201)
+        material_id = created.get_json()["id"]
+        reader = self.client.get("/reader?id=" + str(material_id))
+        self.assertEqual(reader.status_code, 200)
+        reader.close()
+        self.assertIn("Plants use sunlight", self.client.get(
+            "/api/materials/" + str(material_id)
+        ).get_json()["text"])
+        self.client.post("/api/logout")
+        self.signup("other@example.com", "Other Student")
+        self.assertEqual(self.client.get("/api/materials/" + str(material_id)).status_code, 404)
+
+    def test_profiles_save_settings_and_reject_invalid_values(self):
+        self.signup()
+        profiles = self.client.get("/api/profiles").get_json()
+        focus = next(profile for profile in profiles if profile["name"] == "Focus Reader")
+        result = self.client.put(
+            "/api/profiles/" + str(focus["id"]),
+            json={"settings": {"font_size": 28, "line_spacing": 2.2}},
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.get_json()["settings"]["font_size"], 28)
+        rejected = self.client.put(
+            "/api/profiles/" + str(focus["id"]),
+            json={"settings": {"font_size": 100}},
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(self.client.delete("/api/profiles/" + str(focus["id"])).status_code, 400)
+
+    def test_invalid_pdf_upload_is_rejected(self):
+        self.signup()
+        response = self.client.post(
+            "/api/materials/upload",
+            data={"file": (io.BytesIO(b"not a PDF"), "notes.pdf")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("valid PDF", response.get_json()["error"])
+
+    def test_pdf_text_is_extracted_and_stored(self):
+        self.signup()
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=300, height=300)
+        font = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        })
+        font_ref = writer._add_object(font)
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})
+        })
+        content = DecodedStreamObject()
+        content.set_data(b"BT /F1 14 Tf 50 200 Td (Extracted PDF words) Tj ET")
+        page[NameObject("/Contents")] = writer._add_object(content)
+        pdf = io.BytesIO()
+        writer.write(pdf)
+
+        response = self.client.post(
+            "/api/materials/upload",
+            data={"file": (io.BytesIO(pdf.getvalue()), "lesson.pdf")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIn("Extracted PDF words", response.get_json()["text"])
+        stored = self.client.get("/api/materials/" + str(response.get_json()["id"]))
+        self.assertEqual(stored.get_json()["file_name"], "lesson.pdf")
+
+
+if __name__ == "__main__":
+    unittest.main()

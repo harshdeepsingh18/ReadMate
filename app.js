@@ -3,11 +3,14 @@ var R=document.documentElement,$=function(s){return document.querySelector(s)},$
 var P={standard:{fs:20,lh:'1.75',w:'64ch',font:'serif',hl:false,ls:false,focus:false},
        focus:{fs:22,lh:'2.05',w:'52ch',font:'sans',hl:true,ls:true,focus:true}};
 var S=Object.assign({profile:'standard',theme:null,rm:false,profileId:null},P.standard);
-var ps=$$('#reader p'),idx=0,speaking=false,profiles=[],persistTimer=null,fonts={serif:'var(--f-serif)',sans:'var(--f-sans)',lexend:'var(--f-lexend)'};
+var ps=$$('#reader p'),idx=0,speaking=false,profiles=[],persistTimer=null;
+var extraSettings={word_spacing:0,high_contrast:0,simplify_enabled:0,glossary_enabled:1};
+var fonts={serif:'var(--f-serif)',sans:'var(--f-sans)',lexend:'var(--f-lexend)'};
 function settingsForApi(){
   return {font_family:S.font,font_size:S.fs,line_spacing:parseFloat(S.lh),letter_spacing:S.ls?0.04:0,
-    word_spacing:0,line_width:parseInt(S.w,10),contrast_theme:S.theme,high_contrast:0,
-    line_focus:S.hl?1:0,simplify_enabled:0,glossary_enabled:1};
+    word_spacing:extraSettings.word_spacing,line_width:parseInt(S.w,10),contrast_theme:S.theme,
+    high_contrast:extraSettings.high_contrast,line_focus:S.hl?1:0,
+    simplify_enabled:extraSettings.simplify_enabled,glossary_enabled:extraSettings.glossary_enabled};
 }
 function save(){
   if(!S.profileId)return;
@@ -33,6 +36,8 @@ function apply(){
 }
 function loadProfile(profile){
   var x=profile.settings;
+  extraSettings={word_spacing:x.word_spacing,high_contrast:x.high_contrast,
+    simplify_enabled:x.simplify_enabled,glossary_enabled:x.glossary_enabled};
   S.profileId=profile.id;
   S.profile=profile.name==='Focus Reader'?'focus':(profile.name==='Standard Reader'?'standard':'custom');
   S.fs=x.font_size;S.lh=String(x.line_spacing);S.w=x.line_width+'ch';S.font=x.font_family;

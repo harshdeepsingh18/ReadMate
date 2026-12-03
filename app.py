@@ -119,6 +119,11 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def json_data():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
@@ -189,11 +194,11 @@ def normalize_settings(settings):
     normalized = {}
     for key, value in settings.items():
         if key == "font_family":
-            if value not in {"serif", "sans", "lexend"}:
+            if value not in ("serif", "sans", "lexend"):
                 raise ValueError("Choose a supported font.")
             normalized[key] = value
         elif key == "contrast_theme":
-            if value not in {None, "light", "mist", "dark"}:
+            if value not in (None, "light", "mist", "dark"):
                 raise ValueError("Choose a supported contrast theme.")
             normalized[key] = value
         elif key in {"high_contrast", "line_focus", "simplify_enabled", "glossary_enabled"}:
@@ -215,6 +220,8 @@ def normalize_settings(settings):
             lower, upper = bounds[key]
             if not lower <= number <= upper:
                 raise ValueError("Profile setting is outside the supported range.")
+            if key in {"font_size", "line_width"} and not number.is_integer():
+                raise ValueError("Font size and line width must be whole numbers.")
             normalized[key] = int(number) if key in {"font_size", "line_width"} else number
     return normalized
 
@@ -273,16 +280,16 @@ def legacy_asset(filename):
 
 @app.post("/api/signup")
 def signup():
-    data = request.get_json(silent=True) or {}
+    data = json_data()
     name = str(data.get("name", "")).strip()
     email = str(data.get("email", "")).strip().lower()
     password = str(data.get("password", ""))
     if not name or len(name) > 100:
         return jsonify({"error": "Enter your name (up to 100 characters)."}), 400
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+    if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         return jsonify({"error": "Enter a valid email address."}), 400
-    if len(password) < 8:
-        return jsonify({"error": "Use a password with at least 8 characters."}), 400
+    if len(password) < 8 or len(password) > 256:
+        return jsonify({"error": "Use a password between 8 and 256 characters."}), 400
     try:
         with get_db() as db:
             if db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
@@ -316,10 +323,10 @@ def signup():
 
 @app.post("/api/login")
 def login():
-    data = request.get_json(silent=True) or {}
+    data = json_data()
     identity = str(data.get("identity", data.get("email", ""))).strip()
     password = str(data.get("password", ""))
-    if not identity or not password:
+    if not identity or len(identity) > 254 or not password or len(password) > 256:
         return jsonify({"error": "Enter your email or username and password."}), 400
     with get_db() as db:
         user = db.execute(
@@ -353,12 +360,22 @@ def me():
 @app.post("/api/materials/text")
 @login_required
 def create_text_material():
-    data = request.get_json(silent=True) or {}
-    text = str(data.get("text", "")).strip()
-    title = str(data.get("title", "")).strip()
+    data = json_data()
+    text = data.get("text", "")
+    title = data.get("title", "")
+    if not isinstance(text, str):
+        return jsonify({"error": "Study material must be text."}), 400
+    if not isinstance(title, str):
+        title = ""
+    text = text.strip()
+    title = title.strip()
     if not text:
         return jsonify({"error": "Paste some study material first."}), 400
-    if len(text) > 1_000_000:
+    try:
+        text_size = len(text.encode("utf-8"))
+    except UnicodeEncodeError:
+        return jsonify({"error": "Study material contains invalid text."}), 400
+    if text_size > 1_000_000:
         return jsonify({"error": "Text must be 1 MB or smaller."}), 413
     title = title[:200] or "Pasted study material"
     with get_db() as db:
@@ -460,7 +477,7 @@ def list_profiles():
 @app.post("/api/profiles")
 @login_required
 def add_profile():
-    data = request.get_json(silent=True) or {}
+    data = json_data()
     name = str(data.get("name", "")).strip()
     description = str(data.get("description", "")).strip()
     settings = data.get("settings") or {}
@@ -483,7 +500,7 @@ def add_profile():
 @app.put("/api/profiles/<int:profile_id>")
 @login_required
 def update_profile(profile_id):
-    data = request.get_json(silent=True) or {}
+    data = json_data()
     with get_db() as db:
         row = db.execute(
             "SELECT * FROM profiles WHERE id = ? AND user_id = ?",
@@ -491,17 +508,25 @@ def update_profile(profile_id):
         ).fetchone()
         if row is None:
             return jsonify({"error": "Profile not found."}), 404
-        name = data.get("name")
-        if name is not None:
-            name = str(name).strip()
-            if not name or len(name) > 50:
-                return jsonify({"error": "Profile name must be between 1 and 50 characters."}), 400
-            db.execute("UPDATE profiles SET name = ? WHERE id = ?", (name, profile_id))
         settings = data.get("settings", {})
         try:
             settings = normalize_settings(settings)
         except ValueError as error:
             return jsonify({"error": str(error)}), 400
+        name = data.get("name")
+        if name is not None:
+            name = str(name).strip()
+            if not name or len(name) > 50:
+                return jsonify({"error": "Profile name must be between 1 and 50 characters."}), 400
+            if row["name"] in {"Standard Reader", "Focus Reader"} and name != row["name"]:
+                return jsonify({"error": "Built-in reader profile names cannot be changed."}), 400
+            duplicate = db.execute(
+                "SELECT id FROM profiles WHERE user_id = ? AND name = ? COLLATE NOCASE AND id != ?",
+                (session["user_id"], name, profile_id),
+            ).fetchone()
+            if duplicate:
+                return jsonify({"error": "A profile with that name already exists."}), 409
+            db.execute("UPDATE profiles SET name = ? WHERE id = ?", (name, profile_id))
         if settings:
             updates = ", ".join(key + " = ?" for key in settings)
             db.execute(
