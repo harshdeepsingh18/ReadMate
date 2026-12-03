@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ReadAble</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Gurmukhi:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="/legacy/style.css">
 </head>
 <body>
@@ -169,6 +169,30 @@
       <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h9l5 5v12H5z"/><path d="M14 3.5v5h5"/></svg><span id="pos">Paragraph 1 of 5</span></span>
       <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg><span id="word-position" aria-live="off">Word 0 of 0</span></span>
       <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6M12 2v3"/></svg><span id="sentence-position" aria-live="polite">Sentence 0 of 0</span></span>
+    </div>
+    <div class="player-language">
+      <label class="sr-only" for="speech-language">Read aloud language and voice</label>
+      <select id="speech-language" aria-label="Read aloud language and voice">
+        <option value="auto">Auto-detect document language</option>
+        <option value="language:en-IN">English (India)</option>
+        <option value="language:en-US">English (United States)</option>
+        <option value="language:hi-IN">Hindi (India)</option>
+        <option value="language:ne-NP">Nepali</option>
+        <option value="language:pa-IN">Punjabi (India)</option>
+        <option value="language:bn-IN">Bengali (India)</option>
+        <option value="language:gu-IN">Gujarati (India)</option>
+        <option value="language:mr-IN">Marathi (India)</option>
+        <option value="language:ta-IN">Tamil (India)</option>
+        <option value="language:te-IN">Telugu (India)</option>
+        <option value="language:kn-IN">Kannada (India)</option>
+        <option value="language:ml-IN">Malayalam (India)</option>
+        <option value="language:or-IN">Odia (India)</option>
+        <option value="language:fr-FR">French</option>
+        <option value="language:es-ES">Spanish</option>
+        <option value="language:de-DE">German</option>
+        <option value="language:ur-PK">Urdu</option>
+      </select>
+      <span class="player-language-status" id="speech-language-status" role="status" aria-live="polite"></span>
     </div>
   </div>
 

@@ -300,8 +300,100 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertIn("page one", response.get_json()["text"])
         self.assertIn("page two", response.get_json()["text"])
+        self.assertFalse(response.get_json()["ocr_used"])
+        self.assertEqual(response.get_json()["language"], "en-IN")
         stored = self.client.get("/api/materials/" + str(response.get_json()["id"]))
         self.assertEqual(stored.get_json()["file_name"], "lesson.pdf")
+        self.assertFalse(stored.get_json()["ocr_used"])
+
+    def test_material_language_detection_preserves_hindi_punjabi_and_mixed_unicode(self):
+        self.signup()
+        samples = [
+            (
+                "Hindi",
+                "यह पौधों में प्रकाश संश्लेषण की प्रक्रिया है। "
+                "यह सूर्य के प्रकाश से ऊर्जा बनाती है। " * 3,
+                "hi-IN",
+            ),
+            (
+                "Punjabi",
+                "ਪੌਦੇ ਸੂਰਜ ਦੀ ਰੌਸ਼ਨੀ ਨਾਲ ਭੋਜਨ ਬਣਾਉਂਦੇ ਹਨ। "
+                "ਇਹ ਪ੍ਰਕਿਰਿਆ ਪੌਦਿਆਂ ਲਈ ਮਹੱਤਵਪੂਰਨ ਹੈ। " * 3,
+                "pa-IN",
+            ),
+            (
+                "Marathi",
+                "वनस्पती सूर्यप्रकाशाच्या साहाय्याने अन्न तयार करतात। "
+                "ही प्रक्रिया वनस्पतींच्या वाढीसाठी महत्त्वाची आहे। " * 3,
+                "mr-IN",
+            ),
+            (
+                "Nepali",
+                "बिरुवाहरू सूर्यको प्रकाशबाट ऊर्जा प्राप्त गर्छन्। "
+                "यो प्रक्रिया बिरुवाहरूका लागि महत्त्वपूर्ण छ। " * 3,
+                "ne-NP",
+            ),
+        ]
+        mixed = (
+            "Plants use sunlight to make food.\n\n"
+            "ਪੌਦੇ ਸੂਰਜ ਦੀ ਰੌਸ਼ਨੀ ਨਾਲ ਭੋਜਨ ਬਣਾਉਂਦੇ ਹਨ।"
+        )
+        for title, text, language in samples + [("Mixed", mixed, "pa-IN")]:
+            with self.subTest(title=title):
+                created = self.client.post(
+                    "/api/materials/text", json={"title": title, "text": text}
+                )
+                self.assertEqual(created.status_code, 201, created.get_json())
+                material = self.client.get(
+                    "/api/materials/" + str(created.get_json()["id"])
+                ).get_json()
+                self.assertEqual(material["text"], text.strip())
+                self.assertEqual(material["language"], language)
+
+    def test_scanned_pdf_ocr_is_recorded_and_missing_tesseract_is_reported(self):
+        self.signup()
+        document = pymupdf.open()
+        document.new_page()
+        pdf = document.tobytes()
+        document.close()
+
+        with patch.object(
+            readable,
+            "extract_pdf_page_text",
+            return_value=("यह स्कैन किया गया पाठ है।", True),
+        ):
+            uploaded = self.client.post(
+                "/api/materials/upload",
+                data={"file": (io.BytesIO(pdf), "scanned.pdf")},
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(uploaded.status_code, 201, uploaded.get_json())
+        self.assertTrue(uploaded.get_json()["ocr_used"])
+        self.assertEqual(uploaded.get_json()["language"], "hi-IN")
+        stored = self.client.get(
+            "/api/materials/" + str(uploaded.get_json()["id"])
+        ).get_json()
+        self.assertTrue(stored["ocr_used"])
+        self.assertEqual(stored["text"], "यह स्कैन किया गया पाठ है।")
+
+        with patch.object(
+            readable, "extract_pdf_page_text", side_effect=RuntimeError("Tesseract missing")
+        ):
+            unavailable = self.client.post(
+                "/api/materials/upload",
+                data={"file": (io.BytesIO(pdf), "unavailable.pdf")},
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertIn("OCR is not ready", unavailable.get_json()["error"])
+        with patch.object(readable, "extract_pdf_page_text", return_value=("", True)):
+            unrecognized = self.client.post(
+                "/api/materials/upload",
+                data={"file": (io.BytesIO(pdf), "unrecognized.pdf")},
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(unrecognized.status_code, 422)
+        self.assertIn("could not recognize", unrecognized.get_json()["error"])
 
     def test_summary_sends_owned_material_to_gemini_without_exposing_key(self):
         self.signup()

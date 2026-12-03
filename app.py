@@ -13,18 +13,53 @@ from urllib.request import Request, urlopen
 import pymupdf
 from dotenv import load_dotenv
 from flask import Flask, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from langdetect import DetectorFactory, LangDetectException, detect_langs
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
+DetectorFactory.seed = 0
 DATABASE = BASE_DIR / "database.db"
 MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 MAX_SUMMARY_TEXT_CHARS = 100_000
 MAX_CHAT_MESSAGE_CHARS = 4_000
 MAX_CHAT_HISTORY_MESSAGES = 20
 MAX_READER_CHAT_HISTORY_MESSAGES = 12
+OCR_LANGUAGES = os.getenv("READMATE_OCR_LANGUAGES", "eng+hin+pan")
+OCR_SETUP_MESSAGE = (
+    "This PDF appears to be scanned, but OCR is not ready. Install Tesseract OCR "
+    "with the configured language data, then upload it again."
+)
+LANGUAGE_LOCALES = {
+    "ar": "ar-SA",
+    "bn": "bn-IN",
+    "de": "de-DE",
+    "en": "en-IN",
+    "es": "es-ES",
+    "fr": "fr-FR",
+    "gu": "gu-IN",
+    "hi": "hi-IN",
+    "it": "it-IT",
+    "ja": "ja-JP",
+    "kn": "kn-IN",
+    "ko": "ko-KR",
+    "ml": "ml-IN",
+    "mr": "mr-IN",
+    "ne": "ne-NP",
+    "or": "or-IN",
+    "pa": "pa-IN",
+    "pt": "pt-BR",
+    "ru": "ru-RU",
+    "ta": "ta-IN",
+    "te": "te-IN",
+    "th": "th-TH",
+    "uk": "uk-UA",
+    "ur": "ur-PK",
+    "zh-cn": "zh-CN",
+    "zh-tw": "zh-TW",
+}
 GEMINI_SUMMARY_URL = (
     "https://generativelanguage.googleapis.com/v1beta/"
     "models/gemini-3.5-flash-lite:generateContent"
@@ -144,7 +179,8 @@ def init_db():
                 title TEXT NOT NULL,
                 original_text TEXT NOT NULL,
                 file_name TEXT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                ocr_used INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS chat_conversations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -166,6 +202,62 @@ def init_db():
                 ON chat_messages(conversation_id, id);
             """
         )
+        material_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(study_materials)")
+        }
+        if "ocr_used" not in material_columns:
+            db.execute(
+                "ALTER TABLE study_materials "
+                "ADD COLUMN ocr_used INTEGER NOT NULL DEFAULT 0"
+            )
+
+
+def detect_material_language(text):
+    sample = text[:20_000].strip()
+    if not sample:
+        return "en-IN"
+    script_counts = {
+        "hi": len(re.findall(r"[\u0900-\u097f]", sample)),
+        "pa": len(re.findall(r"[\u0a00-\u0a7f]", sample)),
+        "bn": len(re.findall(r"[\u0980-\u09ff]", sample)),
+        "gu": len(re.findall(r"[\u0a80-\u0aff]", sample)),
+        "or": len(re.findall(r"[\u0b00-\u0b7f]", sample)),
+        "ta": len(re.findall(r"[\u0b80-\u0bff]", sample)),
+        "te": len(re.findall(r"[\u0c00-\u0c7f]", sample)),
+        "kn": len(re.findall(r"[\u0c80-\u0cff]", sample)),
+        "ml": len(re.findall(r"[\u0d00-\u0d7f]", sample)),
+        "th": len(re.findall(r"[\u0e00-\u0e7f]", sample)),
+    }
+    script_language, script_count = max(script_counts.items(), key=lambda item: item[1])
+    latin_count = len(re.findall(r"[A-Za-z]", sample))
+    if script_count and script_count >= latin_count:
+        if script_language == "hi":
+            try:
+                detected = detect_langs(sample)
+            except LangDetectException:
+                return LANGUAGE_LOCALES["hi"]
+            code = detected[0].lang.lower()
+            if code in {"hi", "mr", "ne"}:
+                return LANGUAGE_LOCALES.get(code, code)
+        return LANGUAGE_LOCALES[script_language]
+    try:
+        detected = detect_langs(sample)
+    except LangDetectException:
+        return LANGUAGE_LOCALES[script_language] if script_count else "en-IN"
+    code = detected[0].lang.lower()
+    return LANGUAGE_LOCALES.get(code, code)
+
+
+def has_usable_pdf_text(text):
+    return any(character.isalpha() or character.isdigit() for character in text)
+
+
+def extract_pdf_page_text(page):
+    text = page.get_text("text", sort=True).strip()
+    if has_usable_pdf_text(text):
+        return text, False
+    text_page = page.get_textpage_ocr(language=OCR_LANGUAGES, dpi=180, full=True)
+    return page.get_text("text", textpage=text_page, sort=True).strip(), True
 
 
 def now():
@@ -474,7 +566,7 @@ def create_text_material():
         title = ""
     text = text.strip()
     title = title.strip()
-    if not text:
+    if not has_usable_pdf_text(text):
         return jsonify({"error": "Paste some study material first."}), 400
     try:
         text_size = len(text.encode("utf-8"))
@@ -507,25 +599,41 @@ def upload_material():
         return jsonify({"error": "PDF must be 10 MB or smaller."}), 413
     if not content.startswith(b"%PDF-"):
         return jsonify({"error": "This file does not appear to be a valid PDF."}), 400
+    ocr_used = False
     try:
         with pymupdf.open(stream=content, filetype="pdf") as pdf:
             if pdf.is_encrypted:
                 return jsonify({"error": "Password-protected PDFs are not supported."}), 400
-            text = "\n\n".join(page.get_text("text").strip() for page in pdf).strip()
+            page_texts = []
+            for page in pdf:
+                try:
+                    page_text, page_used_ocr = extract_pdf_page_text(page)
+                except RuntimeError as error:
+                    app.logger.warning("PDF OCR could not run: %s", error)
+                    return jsonify({"error": OCR_SETUP_MESSAGE}), 503
+                page_texts.append(page_text)
+                ocr_used = ocr_used or page_used_ocr
     except (pymupdf.FileDataError, ValueError) as error:
         app.logger.info("Unable to read uploaded PDF: %s", error)
         return jsonify({"error": "Could not read this PDF. Please try another file."}), 400
+    text = "\n\n".join(page_texts).strip()
     if not text:
-        return jsonify({"error": "No readable text was found in this PDF."}), 400
+        return jsonify({
+            "error": "OCR could not recognize readable text. Try a clearer scan or paste the text."
+        }), 422
     title = Path(filename).stem[:200] or "Uploaded PDF"
     with get_db() as db:
         cursor = db.execute(
-            "INSERT INTO study_materials (user_id, title, original_text, file_name, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (session["user_id"], title, text, filename, now()),
+            "INSERT INTO study_materials "
+            "(user_id, title, original_text, file_name, created_at, ocr_used) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (session["user_id"], title, text, filename, now(), int(ocr_used)),
         )
         material_id = cursor.lastrowid
-    return jsonify({"id": material_id, "title": title, "text": text}), 201
+    return jsonify({
+        "id": material_id, "title": title, "text": text, "ocr_used": ocr_used,
+        "language": detect_material_language(text),
+    }), 201
 
 
 @app.get("/api/materials")
@@ -533,7 +641,7 @@ def upload_material():
 def list_materials():
     with get_db() as db:
         rows = db.execute(
-            "SELECT id, title, file_name, created_at FROM study_materials "
+            "SELECT id, title, file_name, created_at, ocr_used FROM study_materials "
             "WHERE user_id = ? ORDER BY id DESC LIMIT 20",
             (session["user_id"],),
         ).fetchall()
@@ -545,13 +653,15 @@ def list_materials():
 def get_material(material_id):
     with get_db() as db:
         row = db.execute(
-            "SELECT id, title, original_text AS text, file_name, created_at "
+            "SELECT id, title, original_text AS text, file_name, created_at, ocr_used "
             "FROM study_materials WHERE id = ? AND user_id = ?",
             (material_id, session["user_id"]),
         ).fetchone()
     if row is None:
         return jsonify({"error": "Study material not found."}), 404
-    return jsonify(dict(row))
+    material = dict(row)
+    material["language"] = detect_material_language(material["text"])
+    return jsonify(material)
 
 
 @app.post("/api/materials/<int:material_id>/chat")

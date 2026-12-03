@@ -8,8 +8,9 @@
   var recentEmpty = document.querySelector("#recent-empty");
   var selectedProfile = "standard";
 
-  function showMessage(element, message) {
+  function showMessage(element, message, busy) {
     element.textContent = message || "";
+    element.setAttribute("aria-busy", String(Boolean(busy)));
   }
 
   async function responseData(response) {
@@ -106,7 +107,7 @@
     }
     var button = uploadForm.querySelector('button[type="submit"]');
     button.disabled = true;
-    showMessage(message, "Extracting text from your PDF...");
+    showMessage(message, "Extracting PDF text; OCR is processing scanned pages if needed...", true);
     try {
       var formData = new FormData();
       formData.append("file", file);

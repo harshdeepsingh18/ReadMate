@@ -34,6 +34,9 @@ body.screen-body { min-height: 100vh; margin: 0; background: var(--bg); color: v
 .switch-copy a { color: var(--accent); font-weight: 700; }
 .form-message { min-height: 1.4em; margin: 0; color: #9c342d; font-size: 14px; }
 .form-message:empty { display: none; }
+.form-message[aria-busy="true"] { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.form-message[aria-busy="true"]::before { width: 14px; height: 14px; flex: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; content: ""; animation: upload-spin .75s linear infinite; }
+@keyframes upload-spin { to { transform: rotate(360deg); } }
 .home-header { display: flex; align-items: center; justify-content: space-between; padding: 18px max(22px, calc((100% - 1040px) / 2)); border-bottom: 1px solid var(--line); background: var(--surface); }
 .quiet-btn { padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 99px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
 .home-wrap { width: min(100% - 36px, 1040px); margin: 48px auto 80px; }
