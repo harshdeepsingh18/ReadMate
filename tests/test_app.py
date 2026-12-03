@@ -28,7 +28,12 @@ class ReadAbleApiTests(unittest.TestCase):
         )
 
     def test_auth_and_home_pages_render_with_existing_assets(self):
-        self.assertIn(b"Make your study material easier to read", self.client.get("/login").data)
+        login_page = self.client.get("/login")
+        self.assertIn(b"Sign in to continue reading your way", login_page.data)
+        self.assertIn(b"class=\"signup-layout\"", login_page.data)
+        signup_page = self.client.get("/signup")
+        self.assertIn(b"Create your account", signup_page.data)
+        self.assertIn(b"class=\"signup-layout\"", signup_page.data)
         self.assertEqual(self.client.get("/signup").status_code, 200)
         asset = self.client.get("/static/css/app.css")
         self.assertEqual(asset.status_code, 200)
@@ -37,6 +42,19 @@ class ReadAbleApiTests(unittest.TestCase):
         home = self.client.get("/home")
         self.assertEqual(home.status_code, 200)
         self.assertIn(b"Welcome back, Student", home.data)
+        self.assertIn(b"Drop your PDF here", home.data)
+        self.assertIn(b"Focus Reader", home.data)
+
+    def test_start_flow_defaults_to_signup_and_logout_returns_there(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/signup")
+        self.assertEqual(self.client.get("/reader?id=1").headers["Location"], "/signup")
+        self.signup()
+        self.assertEqual(self.client.get("/").headers["Location"], "/home")
+        logout = self.client.post("/api/logout")
+        self.assertEqual(logout.get_json()["redirect"], "/signup")
+        self.assertEqual(self.client.get("/").headers["Location"], "/signup")
 
     def test_authentication_and_password_hashing(self):
         self.assertEqual(self.client.get("/home").status_code, 302)

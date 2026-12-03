@@ -130,7 +130,7 @@ def login_required(view):
         if not session.get("user_id"):
             if request.path.startswith("/api/"):
                 return jsonify({"error": "Please sign in to continue."}), 401
-            return redirect(url_for("login_page"))
+            return redirect(url_for("signup_page"))
         return view(*args, **kwargs)
 
     return wrapped
@@ -228,7 +228,7 @@ def normalize_settings(settings):
 
 @app.get("/")
 def index():
-    return redirect(url_for("home_page" if session.get("user_id") else "login_page"))
+    return redirect(url_for("home_page" if session.get("user_id") else "signup_page"))
 
 
 @app.get("/login")
@@ -251,7 +251,7 @@ def home_page():
     user = current_user()
     if user is None:
         session.clear()
-        return redirect(url_for("login_page"))
+        return redirect(url_for("signup_page"))
     return render_template("home.html", name=user["name"])
 
 
@@ -344,7 +344,7 @@ def login():
 @login_required
 def logout():
     session.clear()
-    return jsonify({"ok": True, "redirect": url_for("login_page")})
+    return jsonify({"ok": True, "redirect": url_for("signup_page")})
 
 
 @app.get("/api/me")

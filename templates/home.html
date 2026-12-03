@@ -7,41 +7,64 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body class="screen-body">
+<body class="screen-body home-page">
   <header class="home-header">
     <a class="brand" href="{{ url_for('home_page') }}"><span class="mark" aria-hidden="true">R</span>ReadAble</a>
     <button class="quiet-btn" id="logout" type="button">Sign out</button>
   </header>
   <main class="home-wrap">
-    <p class="screen-kicker">Your study space</p>
-    <h1>Welcome back, {{ name }}</h1>
-    <p class="screen-copy">What would you like to read?</p>
-    <section class="home-grid" aria-label="Add study material">
-      <article class="home-panel">
-        <span class="panel-icon" aria-hidden="true">↑</span>
-        <h2>Upload PDF</h2>
-        <p>Choose a PDF and ReadAble will extract its text for your reader.</p>
-        <form id="upload-form">
-          <label for="pdf-file">Your study material</label>
-          <input id="pdf-file" type="file" accept="application/pdf,.pdf" required>
-          <p class="form-message" id="upload-message" role="status" aria-live="polite"></p>
-          <button class="primary-btn" type="submit">Upload and Continue</button>
-        </form>
-      </article>
-      <article class="home-panel">
-        <span class="panel-icon" aria-hidden="true">¶</span>
-        <h2>Paste Text</h2>
-        <p>Paste notes, a passage, or other text you want to read.</p>
-        <form id="text-form">
-          <label for="material-title">Title <span class="optional">(optional)</span></label>
-          <input id="material-title" maxlength="200" placeholder="e.g. Biology Chapter 2">
-          <label for="material-text">Study material</label>
-          <textarea id="material-text" rows="8" placeholder="Paste your study material here..." required></textarea>
-          <p class="form-message" id="text-message" role="status" aria-live="polite"></p>
-          <button class="primary-btn" type="submit">Continue to Reader</button>
-        </form>
-      </article>
+    <section class="home-intro">
+      <p class="screen-kicker">Your study space</p>
+      <h1>Welcome back, {{ name }}</h1>
+      <p class="screen-copy"><strong>Choose what to read.</strong> ReadAble sets it up the way you read best.</p>
     </section>
+
+    <section class="material-section" aria-label="Choose study material">
+      <div class="material-tabs" role="group" aria-label="Study material type">
+        <button class="material-tab" type="button" data-material-mode="upload" aria-pressed="true">Upload a PDF</button>
+        <button class="material-tab" type="button" data-material-mode="paste" aria-pressed="false">Paste text</button>
+      </div>
+      <div class="home-grid">
+        <article class="home-panel material-panel" id="upload-panel" aria-label="Upload a PDF">
+          <form id="upload-form">
+            <label class="drop-area" id="drop-area" for="pdf-file">
+              <span class="drop-icon" aria-hidden="true">↑</span>
+              <strong id="drop-title">Drop your PDF here</strong>
+              <span>or click to browse your files</span>
+              <span class="selected-file" id="selected-file"></span>
+              <input class="file-input" id="pdf-file" type="file" accept="application/pdf,.pdf" required>
+            </label>
+            <p class="form-message" id="upload-message" role="status" aria-live="polite"></p>
+            <button class="primary-btn" type="submit">Continue to Reader</button>
+          </form>
+        </article>
+        <article class="home-panel material-panel" id="paste-panel" aria-label="Paste study text" hidden>
+          <form id="text-form">
+            <label for="material-title">Title <span class="optional">(optional)</span></label>
+            <input id="material-title" maxlength="200" placeholder="e.g. Biology Chapter 2">
+            <label for="material-text">Your study material</label>
+            <textarea id="material-text" rows="7" placeholder="Paste your study material here..." required></textarea>
+            <p class="form-message" id="text-message" role="status" aria-live="polite"></p>
+            <button class="primary-btn" type="submit">Continue to Reader</button>
+          </form>
+        </article>
+      </div>
+    </section>
+
+    <section class="reader-choice" aria-labelledby="reader-choice-title">
+      <h2 id="reader-choice-title">Start with</h2>
+      <div class="reader-choice-options" role="group" aria-label="Choose a reader profile">
+        <button class="reader-choice-button" type="button" data-reader-profile="standard" aria-pressed="true">
+          <strong>Standard Reader</strong>
+          <span>Balanced spacing and a comfortable reading width.</span>
+        </button>
+        <button class="reader-choice-button" type="button" data-reader-profile="focus" aria-pressed="false">
+          <strong>Focus Reader</strong>
+          <span>Larger text, more spacing, and paragraph focus.</span>
+        </button>
+      </div>
+    </section>
+
     <section class="recent-section" aria-labelledby="recent-title">
       <h2 id="recent-title">Recent Documents</h2>
       <p class="recent-empty" id="recent-empty">Your saved study materials will appear here.</p>

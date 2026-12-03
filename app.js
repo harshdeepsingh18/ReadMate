@@ -62,7 +62,9 @@ function renderCustomProfiles(){
 function loadProfiles(){
   return fetch('/api/profiles').then(function(r){if(!r.ok)throw new Error('Unable to load profiles');return r.json()})
     .then(function(data){profiles=data;renderCustomProfiles();
-      var selected=profiles.find(function(p){return p.name==='Standard Reader'});
+      var requested=new URLSearchParams(location.search).get('profile');
+      var wanted=requested==='focus'?'Focus Reader':'Standard Reader';
+      var selected=profiles.find(function(p){return p.name===wanted});
       if(selected)loadProfile(selected);
     }).catch(function(e){$('#settings-status').textContent=e.message});
 }
@@ -325,6 +327,13 @@ $('#create-profile').addEventListener('click',function(){
     .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Unable to create profile');return d})})
     .then(function(profile){profiles.push(profile);renderCustomProfiles();loadProfile(profile)})
     .catch(function(e){$('#settings-status').textContent=e.message});
+});
+$('#reader-logout').addEventListener('click',function(){
+  fetch('/api/logout',{method:'POST'}).then(function(response){
+    if(!response.ok)return response.json().then(function(data){throw new Error(data.error||'Unable to sign out')});
+    return response.json();
+  }).then(function(data){location.assign(data.redirect)})
+    .catch(function(error){$('#settings-status').textContent=error.message});
 });
 $('#profiles').addEventListener('click',function(e){
   var remove=e.target.closest('[data-delete-profile]');if(!remove)return;

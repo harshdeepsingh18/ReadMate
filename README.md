@@ -13,7 +13,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). New visitors see the sign-in page; create an account to reach the student home page. The SQLite database is initialized automatically as `database.db`. Set `FLASK_SECRET_KEY` to a long random value when deploying; local development generates a private key in `instance/`.
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000). New visitors start on the Create Account page; existing students can choose **Sign in**. After signup or sign-in, ReadAble opens the student home page to upload a PDF or paste text and choose a reader profile. The SQLite database is initialized automatically as `database.db`. Set `FLASK_SECRET_KEY` to a long random value when deploying; local development generates a private key in `instance/`.
 
 ## Reading materials and profiles
 

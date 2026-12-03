@@ -46,6 +46,8 @@ h2.g{font-size:14px;font-weight:700;color:var(--ink2);margin:26px 0 10px}
 .profile-custom-row .prof{flex:1;min-width:0}
 .profile-remove{width:38px;flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink2);font-size:20px}
 .profile-remove:hover{border-color:var(--accent);color:var(--accent)}
+.reader-logout{margin-top:16px;padding:8px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink2);font:inherit;font-size:14px;font-weight:700}
+.reader-logout:hover{border-color:var(--accent);color:var(--accent)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
 .row label,.row .lb{font-size:15px}
 .step{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}

@@ -2,8 +2,11 @@
   var uploadForm = document.querySelector("#upload-form");
   var textForm = document.querySelector("#text-form");
   var logoutButton = document.querySelector("#logout");
+  var fileInput = document.querySelector("#pdf-file");
+  var dropArea = document.querySelector("#drop-area");
   var recentList = document.querySelector("#recent-list");
   var recentEmpty = document.querySelector("#recent-empty");
+  var selectedProfile = "standard";
 
   function showMessage(element, message) {
     element.textContent = message || "";
@@ -16,8 +19,53 @@
   }
 
   function openReader(id) {
-    window.location.assign("/reader?id=" + encodeURIComponent(id));
+    window.location.assign("/reader?id=" + encodeURIComponent(id) +
+      "&profile=" + encodeURIComponent(selectedProfile));
   }
+
+  document.querySelectorAll("[data-material-mode]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var uploadSelected = button.dataset.materialMode === "upload";
+      document.querySelector("#upload-panel").hidden = !uploadSelected;
+      document.querySelector("#paste-panel").hidden = uploadSelected;
+      document.querySelectorAll("[data-material-mode]").forEach(function (tab) {
+        tab.setAttribute("aria-pressed", String(tab === button));
+      });
+    });
+  });
+
+  document.querySelectorAll("[data-reader-profile]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      selectedProfile = button.dataset.readerProfile;
+      document.querySelectorAll("[data-reader-profile]").forEach(function (option) {
+        option.setAttribute("aria-pressed", String(option === button));
+      });
+    });
+  });
+
+  fileInput.addEventListener("change", function () {
+    var file = fileInput.files[0];
+    document.querySelector("#drop-title").textContent = file ? "PDF selected" : "Drop your PDF here";
+    document.querySelector("#selected-file").textContent = file ? file.name : "";
+  });
+
+  ["dragenter", "dragover"].forEach(function (eventName) {
+    dropArea.addEventListener(eventName, function (event) {
+      event.preventDefault();
+      dropArea.classList.add("is-dragging");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (eventName) {
+    dropArea.addEventListener(eventName, function (event) {
+      event.preventDefault();
+      dropArea.classList.remove("is-dragging");
+    });
+  });
+  dropArea.addEventListener("drop", function (event) {
+    if (!event.dataTransfer.files.length) return;
+    fileInput.files = event.dataTransfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 
   async function loadRecent() {
     var materials = await responseData(await fetch("/api/materials"));
