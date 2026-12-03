@@ -169,6 +169,7 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(response.get_json()["mode"], "key_points")
         self.assertIn("Plants use sunlight", response.get_json()["summary"])
+        self.assertNotIn("test-key", response.get_data(as_text=True))
         request = send.call_args.args[0]
         self.assertIn("/models/gemini-3.5-flash-lite:generateContent", request.full_url)
         self.assertEqual(request.get_header("X-goog-api-key"), "test-key")

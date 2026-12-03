@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Chat | ReadAble</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="screen-body chat-page">
+  <header class="home-header">
+    <a class="brand" href="{{ url_for('home_page') }}"><span class="mark" aria-hidden="true">R</span>ReadAble</a>
+    <nav class="home-header-actions" aria-label="Student navigation">
+      <a class="quiet-btn" href="{{ url_for('home_page') }}">Study home</a>
+      <button class="quiet-btn" id="logout" type="button">Sign out</button>
+    </nav>
+  </header>
+  <main class="chat-shell">
+    <section class="chat-intro">
+      <p class="screen-kicker">Study support</p>
+      <h1>AI Chat</h1>
+      <p class="screen-copy">Ask questions, explore ideas, and learn at your own pace.</p>
+    </section>
+    <div class="chat-layout">
+      <aside class="chat-history" aria-labelledby="chat-history-heading">
+        <div class="chat-history-heading">
+          <h2 id="chat-history-heading">Your conversations</h2>
+          <button class="chat-new-button" id="new-chat" type="button">New chat</button>
+        </div>
+        <p class="chat-history-status" id="chat-history-status" role="status"></p>
+        <ul class="chat-list" id="chat-list"></ul>
+      </aside>
+      <section class="chat-panel" aria-label="Conversation">
+        <header class="chat-panel-heading">
+          <div>
+            <h2 id="conversation-title">New conversation</h2>
+            <p>General questions, learning, and programming help</p>
+          </div>
+        </header>
+        <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0">
+          <div class="chat-welcome" id="chat-welcome">
+            <span class="chat-welcome-mark" aria-hidden="true">✦</span>
+            <h3>Hello, {{ name }}. What would you like to learn?</h3>
+            <p>Ask a follow-up any time to keep the conversation going.</p>
+            <div class="chat-suggestions" aria-label="Example questions">
+              <button type="button" data-chat-prompt="Explain photosynthesis in simple English.">Explain a science topic</button>
+              <button type="button" data-chat-prompt="What is a variable in programming? Give a simple example.">Learn a programming concept</button>
+              <button type="button" data-chat-prompt="How can I build a helpful study routine?">Get study advice</button>
+            </div>
+          </div>
+        </div>
+        <p class="chat-loading" id="chat-loading" role="status" hidden><span class="chat-spinner" aria-hidden="true"></span>Thinking…</p>
+        <p class="chat-error" id="chat-error" role="alert" hidden></p>
+        <form class="chat-form" id="chat-form">
+          <label class="sr-only" for="chat-input">Your message</label>
+          <textarea id="chat-input" name="message" rows="2" maxlength="4000" placeholder="Ask ReadAble AI anything…" required></textarea>
+          <div class="chat-form-footer">
+            <span>Enter to send · Shift + Enter for a new line</span>
+            <button class="primary-btn" id="chat-send" type="submit">Send</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/chat.js') }}" defer></script>
+</body>
+</html>

@@ -22,9 +22,17 @@ load_dotenv(BASE_DIR / ".env")
 DATABASE = BASE_DIR / "database.db"
 MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 MAX_SUMMARY_TEXT_CHARS = 100_000
+MAX_CHAT_MESSAGE_CHARS = 4_000
+MAX_CHAT_HISTORY_MESSAGES = 20
 GEMINI_SUMMARY_URL = (
     "https://generativelanguage.googleapis.com/v1beta/"
     "models/gemini-3.5-flash-lite:generateContent"
+)
+CHAT_SYSTEM_INSTRUCTION = (
+    "You are Read Mate's helpful general-purpose assistant. Answer general, "
+    "educational, and programming questions clearly. Use simple English when "
+    "helpful, explain concepts step by step, and support follow-up questions. "
+    "Be honest when you are uncertain."
 )
 SUMMARY_INSTRUCTIONS = {
     "short": (
@@ -137,6 +145,24 @@ def init_db():
                 file_name TEXT,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS chat_conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id INTEGER NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_chat_conversations_user_updated
+                ON chat_conversations(user_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation
+                ON chat_messages(conversation_id, id);
             """
         )
 
@@ -279,6 +305,16 @@ def home_page():
         session.clear()
         return redirect(url_for("signup_page"))
     return render_template("home.html", name=user["name"])
+
+
+@app.get("/chat")
+@login_required
+def chat_page():
+    user = current_user()
+    if user is None:
+        session.clear()
+        return redirect(url_for("signup_page"))
+    return render_template("chat.html", name=user["name"])
 
 
 @app.get("/reader")
@@ -475,7 +511,7 @@ def get_material(material_id):
     return jsonify(dict(row))
 
 
-def generate_gemini_text(prompt, max_output_tokens):
+def generate_gemini_response(payload):
     api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     if not api_key or api_key == "PASTE_YOUR_GEMINI_API_KEY_HERE":
         return None, (
@@ -485,13 +521,6 @@ def generate_gemini_text(prompt, max_output_tokens):
             503,
         )
 
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": max_output_tokens,
-        },
-    }
     gemini_request = Request(
         GEMINI_SUMMARY_URL,
         data=json.dumps(payload).encode("utf-8"),
@@ -543,6 +572,147 @@ def generate_gemini_text(prompt, max_output_tokens):
             502,
         )
     return generated_text, None
+
+
+def generate_gemini_text(prompt, max_output_tokens):
+        return generate_gemini_response({
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "temperature": 0.2,
+                "maxOutputTokens": max_output_tokens,
+            },
+        })
+
+
+@app.get("/api/chats")
+@login_required
+def list_chats():
+        with get_db() as db:
+            rows = db.execute(
+                "SELECT id, title, created_at, updated_at FROM chat_conversations "
+                "WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
+                (session["user_id"],),
+            ).fetchall()
+        return jsonify([dict(row) for row in rows])
+
+
+@app.get("/api/chats/<int:conversation_id>")
+@login_required
+def get_chat(conversation_id):
+        with get_db() as db:
+            conversation = db.execute(
+                "SELECT id, title, created_at, updated_at FROM chat_conversations "
+                "WHERE id = ? AND user_id = ?",
+                (conversation_id, session["user_id"]),
+            ).fetchone()
+            if conversation is None:
+                return jsonify({"error": "Conversation not found."}), 404
+            messages = db.execute(
+                "SELECT id, role, content, created_at FROM chat_messages "
+                "WHERE conversation_id = ? ORDER BY id",
+                (conversation_id,),
+            ).fetchall()
+        return jsonify({
+            "conversation": dict(conversation),
+            "messages": [dict(message) for message in messages],
+        })
+
+
+@app.post("/api/chats/messages")
+@login_required
+def send_chat_message():
+        data = json_data()
+        message = data.get("message", "")
+        if not isinstance(message, str):
+            return jsonify({"error": "Enter a message to send."}), 400
+        message = message.strip()
+        if not message or len(message) > MAX_CHAT_MESSAGE_CHARS:
+            return jsonify({
+                "error": "Messages must be between 1 and {} characters.".format(
+                    MAX_CHAT_MESSAGE_CHARS
+                )
+            }), 400
+
+        conversation_id = data.get("conversation_id")
+        if conversation_id is not None and (
+            isinstance(conversation_id, bool)
+            or not isinstance(conversation_id, int)
+            or conversation_id < 1
+        ):
+            return jsonify({"error": "Invalid conversation."}), 400
+
+        conversation = None
+        history = []
+        if conversation_id is not None:
+            with get_db() as db:
+                conversation = db.execute(
+                    "SELECT id, title FROM chat_conversations "
+                    "WHERE id = ? AND user_id = ?",
+                    (conversation_id, session["user_id"]),
+                ).fetchone()
+                if conversation is None:
+                    return jsonify({"error": "Conversation not found."}), 404
+                history = db.execute(
+                    "SELECT role, content FROM chat_messages "
+                    "WHERE conversation_id = ? ORDER BY id DESC LIMIT ?",
+                    (conversation_id, MAX_CHAT_HISTORY_MESSAGES - 1),
+                ).fetchall()
+            history = list(reversed(history))
+            while history and history[0]["role"] != "user":
+                history.pop(0)
+
+        contents = [
+            {
+                "role": "user" if item["role"] == "user" else "model",
+                "parts": [{"text": item["content"]}],
+            }
+            for item in history
+        ]
+        contents.append({"role": "user", "parts": [{"text": message}]})
+        reply, error_response = generate_gemini_response({
+            "systemInstruction": {"parts": [{"text": CHAT_SYSTEM_INSTRUCTION}]},
+            "contents": contents,
+            "generationConfig": {
+                "temperature": 0.5,
+                "maxOutputTokens": 1200,
+            },
+        })
+        if error_response:
+            return error_response
+
+        title = conversation["title"] if conversation else message[:80].strip()
+        if not conversation and len(message) > 80:
+            title = title.rstrip() + "…"
+        timestamp = now()
+        with get_db() as db:
+            if conversation is None:
+                cursor = db.execute(
+                    "INSERT INTO chat_conversations (user_id, title, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (session["user_id"], title, timestamp, timestamp),
+                )
+                conversation_id = cursor.lastrowid
+            else:
+                db.execute(
+                    "UPDATE chat_conversations SET updated_at = ? WHERE id = ? AND user_id = ?",
+                    (timestamp, conversation_id, session["user_id"]),
+                )
+            db.executemany(
+                "INSERT INTO chat_messages (conversation_id, role, content, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (
+                    (conversation_id, "user", message, timestamp),
+                    (conversation_id, "assistant", reply, timestamp),
+                ),
+            )
+        return jsonify({
+            "conversation_id": conversation_id,
+            "title": title,
+            "messages": [
+                {"role": "user", "content": message, "created_at": timestamp},
+                {"role": "assistant", "content": reply, "created_at": timestamp},
+            ],
+        }), 201
 
 
 @app.post("/api/materials/<int:material_id>/summary")

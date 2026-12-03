@@ -10,7 +10,10 @@
 <body class="screen-body home-page">
   <header class="home-header">
     <a class="brand" href="{{ url_for('home_page') }}"><span class="mark" aria-hidden="true">R</span>ReadAble</a>
-    <button class="quiet-btn" id="logout" type="button">Sign out</button>
+    <nav class="home-header-actions" aria-label="Student navigation">
+      <a class="quiet-btn" href="{{ url_for('chat_page') }}">AI Chat</a>
+      <button class="quiet-btn" id="logout" type="button">Sign out</button>
+    </nav>
   </header>
   <main class="home-wrap">
     <section class="home-intro">
