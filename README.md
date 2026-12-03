@@ -1,7 +1,31 @@
 # ReadAble
 
-ReadAble is a lightweight, responsive reading assistant for students who find dense study material difficult to read. It uses plain HTML, CSS, and JavaScript; no build step or backend is required.
+ReadAble is an accessible reading assistant for students. The existing Reader remains in `index.html`, `style.css`, and `app.js`; Flask adds login, a student home page, saved study materials, and account-specific reader profiles.
 
 ## Run locally
 
-Open `index.html` in a modern browser. Paste study material and select **Load into reader** to read it with adjustable text size, line spacing, focus mode, and a dyslexia-friendly font. Reading settings are saved in the browser's local storage.
+Use Python 3.9 or newer. From the project folder, create and activate a virtual environment, then install the dependencies:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000). New visitors see the sign-in page; create an account to reach the student home page. The SQLite database is initialized automatically as `database.db`. Set `FLASK_SECRET_KEY` to a long random value when deploying; local development generates a private key in `instance/`.
+
+## Reading materials and profiles
+
+From the home page, upload a text-based PDF (up to 10 MB) or paste study material. ReadAble extracts PDF text and stores the text in SQLite, then opens it in the existing Reader. Scanned/image-only PDFs need OCR and are not supported. Recent materials are private to the signed-in account and can be reopened or deleted.
+
+Standard Reader and Focus Reader settings, plus any profiles you add, are saved per student. The Reader uses the browser's Web Speech API for read aloud; available voices depend on the browser and operating system.
+
+## API overview
+
+- `POST /api/signup`, `POST /api/login`, `POST /api/logout`, `GET /api/me`
+- `POST /api/materials/upload`, `POST /api/materials/text`, `GET /api/materials`
+- `GET /api/materials/<id>`, `DELETE /api/materials/<id>`
+- `GET /api/profiles`, `POST /api/profiles`, `PUT /api/profiles/<id>`, `DELETE /api/profiles/<id>`
+
+Authenticated API routes use the Flask session cookie. The browser session cookie is HTTP-only and uses `SameSite=Lax`.

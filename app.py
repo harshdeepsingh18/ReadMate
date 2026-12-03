@@ -1,0 +1,543 @@
+import os
+import re
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from functools import wraps
+from io import BytesIO
+from pathlib import Path
+
+from flask import Flask, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+
+BASE_DIR = Path(__file__).resolve().parent
+DATABASE = BASE_DIR / "database.db"
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024
+ALLOWED_SETTINGS = {
+    "font_family",
+    "font_size",
+    "line_spacing",
+    "letter_spacing",
+    "word_spacing",
+    "line_width",
+    "contrast_theme",
+    "high_contrast",
+    "line_focus",
+    "simplify_enabled",
+    "glossary_enabled",
+}
+
+def _local_secret_key():
+    """Keep local sessions stable across restarts without a hard-coded secret."""
+    instance_dir = BASE_DIR / "instance"
+    instance_dir.mkdir(exist_ok=True)
+    key_path = instance_dir / "secret_key"
+    if not key_path.exists():
+        try:
+            key_path.write_text(secrets.token_hex(32), encoding="utf-8")
+        except FileExistsError:
+            pass
+    return key_path.read_text(encoding="utf-8").strip()
+
+
+app = Flask(__name__, template_folder="templates", static_folder="static")
+app.config.update(
+    SECRET_KEY=os.environ.get("FLASK_SECRET_KEY") or _local_secret_key(),
+    MAX_CONTENT_LENGTH=MAX_UPLOAD_SIZE + 1024 * 1024,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+)
+
+
+@contextmanager
+def get_db():
+    connection = sqlite3.connect(DATABASE)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def init_db():
+    with get_db() as db:
+        db.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                UNIQUE(user_id, name)
+            );
+            CREATE TABLE IF NOT EXISTS profile_settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                profile_id INTEGER NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,
+                font_family TEXT NOT NULL DEFAULT 'serif',
+                font_size INTEGER NOT NULL DEFAULT 20,
+                line_spacing REAL NOT NULL DEFAULT 1.75,
+                letter_spacing REAL NOT NULL DEFAULT 0,
+                word_spacing REAL NOT NULL DEFAULT 0,
+                line_width INTEGER NOT NULL DEFAULT 64,
+                contrast_theme TEXT,
+                high_contrast INTEGER NOT NULL DEFAULT 0,
+                line_focus INTEGER NOT NULL DEFAULT 0,
+                simplify_enabled INTEGER NOT NULL DEFAULT 0,
+                glossary_enabled INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS study_materials (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                original_text TEXT NOT NULL,
+                file_name TEXT,
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("user_id"):
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Please sign in to continue."}), 401
+            return redirect(url_for("login_page"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def current_user():
+    with get_db() as db:
+        return db.execute(
+            "SELECT id, name, email FROM users WHERE id = ?", (session.get("user_id"),)
+        ).fetchone()
+
+
+def profile_settings_row(db, profile_id):
+    row = db.execute(
+        "SELECT * FROM profile_settings WHERE profile_id = ?", (profile_id,)
+    ).fetchone()
+    return dict(row) if row else {}
+
+
+def profile_dict(db, row):
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "description": row["description"],
+        "settings": profile_settings_row(db, row["id"]),
+    }
+
+
+def create_profile(db, user_id, name, description, settings):
+    cursor = db.execute(
+        "INSERT INTO profiles (user_id, name, description, created_at) VALUES (?, ?, ?, ?)",
+        (user_id, name, description, now()),
+    )
+    profile_id = cursor.lastrowid
+    defaults = {
+        "font_family": "serif",
+        "font_size": 20,
+        "line_spacing": 1.75,
+        "letter_spacing": 0,
+        "word_spacing": 0,
+        "line_width": 64,
+        "contrast_theme": "light",
+        "high_contrast": 0,
+        "line_focus": 0,
+        "simplify_enabled": 0,
+        "glossary_enabled": 1,
+    }
+    defaults.update(settings)
+    columns = ", ".join(defaults)
+    placeholders = ", ".join("?" for _ in defaults)
+    db.execute(
+        "INSERT INTO profile_settings (profile_id, " + columns + ") VALUES (?, " + placeholders + ")",
+        (profile_id, *defaults.values()),
+    )
+    return profile_id
+
+
+def normalize_settings(settings):
+    if not isinstance(settings, dict) or set(settings) - ALLOWED_SETTINGS:
+        raise ValueError("Invalid profile settings.")
+    normalized = {}
+    for key, value in settings.items():
+        if key == "font_family":
+            if value not in {"serif", "sans", "lexend"}:
+                raise ValueError("Choose a supported font.")
+            normalized[key] = value
+        elif key == "contrast_theme":
+            if value not in {None, "light", "mist", "dark"}:
+                raise ValueError("Choose a supported contrast theme.")
+            normalized[key] = value
+        elif key in {"high_contrast", "line_focus", "simplify_enabled", "glossary_enabled"}:
+            if value not in (0, 1, False, True):
+                raise ValueError("Profile toggles must be enabled or disabled.")
+            normalized[key] = int(value)
+        else:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                raise ValueError("Profile settings must be numeric.") from None
+            bounds = {
+                "font_size": (16, 32),
+                "line_spacing": (1, 3),
+                "letter_spacing": (0, 0.2),
+                "word_spacing": (0, 1),
+                "line_width": (30, 100),
+            }
+            lower, upper = bounds[key]
+            if not lower <= number <= upper:
+                raise ValueError("Profile setting is outside the supported range.")
+            normalized[key] = int(number) if key in {"font_size", "line_width"} else number
+    return normalized
+
+
+@app.get("/")
+def index():
+    return redirect(url_for("home_page" if session.get("user_id") else "login_page"))
+
+
+@app.get("/login")
+def login_page():
+    if session.get("user_id"):
+        return redirect(url_for("home_page"))
+    return render_template("login.html")
+
+
+@app.get("/signup")
+def signup_page():
+    if session.get("user_id"):
+        return redirect(url_for("home_page"))
+    return render_template("signup.html")
+
+
+@app.get("/home")
+@login_required
+def home_page():
+    user = current_user()
+    if user is None:
+        session.clear()
+        return redirect(url_for("login_page"))
+    return render_template("home.html", name=user["name"])
+
+
+@app.get("/reader")
+@login_required
+def reader_page():
+    material_id = request.args.get("id", type=int)
+    if material_id is None:
+        return redirect(url_for("home_page"))
+    with get_db() as db:
+        material = db.execute(
+            "SELECT id FROM study_materials WHERE id = ? AND user_id = ?",
+            (material_id, session["user_id"]),
+        ).fetchone()
+    if material is None:
+        return redirect(url_for("home_page"))
+    return send_from_directory(BASE_DIR, "index.html")
+
+
+@app.get("/legacy/<path:filename>")
+def legacy_asset(filename):
+    if filename not in {"style.css", "app.js"}:
+        return "Not found", 404
+    return send_from_directory(BASE_DIR, filename)
+
+
+@app.post("/api/signup")
+def signup():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    email = str(data.get("email", "")).strip().lower()
+    password = str(data.get("password", ""))
+    if not name or len(name) > 100:
+        return jsonify({"error": "Enter your name (up to 100 characters)."}), 400
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return jsonify({"error": "Enter a valid email address."}), 400
+    if len(password) < 8:
+        return jsonify({"error": "Use a password with at least 8 characters."}), 400
+    try:
+        with get_db() as db:
+            if db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
+                return jsonify({"error": "An account with that email already exists."}), 409
+            cursor = db.execute(
+                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                (name, email, generate_password_hash(password), now()),
+            )
+            user_id = cursor.lastrowid
+            create_profile(
+                db, user_id, "Standard Reader", "Full text with balanced spacing.",
+                {"contrast_theme": None},
+            )
+            create_profile(
+                db, user_id, "Focus Reader", "Larger text, more spacing, and paragraph focus.",
+                {
+                    "font_family": "sans",
+                    "font_size": 22,
+                    "line_spacing": 2.05,
+                    "line_width": 52,
+                    "letter_spacing": 0.04,
+                    "line_focus": 1,
+                },
+            )
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "An account with that email already exists."}), 409
+    session.clear()
+    session["user_id"] = user_id
+    return jsonify({"ok": True, "redirect": url_for("home_page")}), 201
+
+
+@app.post("/api/login")
+def login():
+    data = request.get_json(silent=True) or {}
+    identity = str(data.get("identity", data.get("email", ""))).strip()
+    password = str(data.get("password", ""))
+    if not identity or not password:
+        return jsonify({"error": "Enter your email or username and password."}), 400
+    with get_db() as db:
+        user = db.execute(
+            "SELECT id, password_hash FROM users WHERE email = ? COLLATE NOCASE OR name = ? COLLATE NOCASE LIMIT 1",
+            (identity, identity),
+        ).fetchone()
+    if user is None or not check_password_hash(user["password_hash"], password):
+        return jsonify({"error": "The email/username or password is incorrect."}), 401
+    session.clear()
+    session["user_id"] = user["id"]
+    return jsonify({"ok": True, "redirect": url_for("home_page")})
+
+
+@app.post("/api/logout")
+@login_required
+def logout():
+    session.clear()
+    return jsonify({"ok": True, "redirect": url_for("login_page")})
+
+
+@app.get("/api/me")
+@login_required
+def me():
+    user = current_user()
+    if user is None:
+        session.clear()
+        return jsonify({"error": "Please sign in again."}), 401
+    return jsonify(dict(user))
+
+
+@app.post("/api/materials/text")
+@login_required
+def create_text_material():
+    data = request.get_json(silent=True) or {}
+    text = str(data.get("text", "")).strip()
+    title = str(data.get("title", "")).strip()
+    if not text:
+        return jsonify({"error": "Paste some study material first."}), 400
+    if len(text) > 1_000_000:
+        return jsonify({"error": "Text must be 1 MB or smaller."}), 413
+    title = title[:200] or "Pasted study material"
+    with get_db() as db:
+        cursor = db.execute(
+            "INSERT INTO study_materials (user_id, title, original_text, file_name, created_at) "
+            "VALUES (?, ?, ?, NULL, ?)",
+            (session["user_id"], title, text, now()),
+        )
+        material_id = cursor.lastrowid
+    return jsonify({"id": material_id, "title": title, "text": text}), 201
+
+
+@app.post("/api/materials/upload")
+@login_required
+def upload_material():
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "Choose a PDF to upload."}), 400
+    filename = secure_filename(uploaded.filename)
+    if Path(filename).suffix.lower() != ".pdf":
+        return jsonify({"error": "Only PDF files are supported."}), 400
+    content = uploaded.read(MAX_UPLOAD_SIZE + 1)
+    if len(content) > MAX_UPLOAD_SIZE:
+        return jsonify({"error": "PDF must be 10 MB or smaller."}), 413
+    if not content.startswith(b"%PDF-"):
+        return jsonify({"error": "This file does not appear to be a valid PDF."}), 400
+    try:
+        pdf = PdfReader(BytesIO(content), strict=True)
+        if pdf.is_encrypted:
+            return jsonify({"error": "Password-protected PDFs are not supported."}), 400
+        text = "\n\n".join((page.extract_text() or "").strip() for page in pdf.pages).strip()
+    except (PdfReadError, EOFError, ValueError) as error:
+        app.logger.info("Unable to read uploaded PDF: %s", error)
+        return jsonify({"error": "Could not read this PDF. Please try another file."}), 400
+    if not text:
+        return jsonify({"error": "No readable text was found in this PDF."}), 400
+    title = Path(filename).stem[:200] or "Uploaded PDF"
+    with get_db() as db:
+        cursor = db.execute(
+            "INSERT INTO study_materials (user_id, title, original_text, file_name, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (session["user_id"], title, text, filename, now()),
+        )
+        material_id = cursor.lastrowid
+    return jsonify({"id": material_id, "title": title, "text": text}), 201
+
+
+@app.get("/api/materials")
+@login_required
+def list_materials():
+    with get_db() as db:
+        rows = db.execute(
+            "SELECT id, title, file_name, created_at FROM study_materials "
+            "WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+            (session["user_id"],),
+        ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.get("/api/materials/<int:material_id>")
+@login_required
+def get_material(material_id):
+    with get_db() as db:
+        row = db.execute(
+            "SELECT id, title, original_text AS text, file_name, created_at "
+            "FROM study_materials WHERE id = ? AND user_id = ?",
+            (material_id, session["user_id"]),
+        ).fetchone()
+    if row is None:
+        return jsonify({"error": "Study material not found."}), 404
+    return jsonify(dict(row))
+
+
+@app.delete("/api/materials/<int:material_id>")
+@login_required
+def delete_material(material_id):
+    with get_db() as db:
+        cursor = db.execute(
+            "DELETE FROM study_materials WHERE id = ? AND user_id = ?",
+            (material_id, session["user_id"]),
+        )
+    if cursor.rowcount == 0:
+        return jsonify({"error": "Study material not found."}), 404
+    return jsonify({"ok": True})
+
+
+@app.get("/api/profiles")
+@login_required
+def list_profiles():
+    with get_db() as db:
+        rows = db.execute(
+            "SELECT * FROM profiles WHERE user_id = ? ORDER BY id",
+            (session["user_id"],),
+        ).fetchall()
+        profiles = [profile_dict(db, row) for row in rows]
+    return jsonify(profiles)
+
+
+@app.post("/api/profiles")
+@login_required
+def add_profile():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    description = str(data.get("description", "")).strip()
+    settings = data.get("settings") or {}
+    if not name or len(name) > 50:
+        return jsonify({"error": "Profile name must be between 1 and 50 characters."}), 400
+    try:
+        settings = normalize_settings(settings)
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    try:
+        with get_db() as db:
+            profile_id = create_profile(db, session["user_id"], name, description[:200], settings)
+            row = db.execute("SELECT * FROM profiles WHERE id = ?", (profile_id,)).fetchone()
+            result = profile_dict(db, row)
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "A profile with that name already exists."}), 409
+    return jsonify(result), 201
+
+
+@app.put("/api/profiles/<int:profile_id>")
+@login_required
+def update_profile(profile_id):
+    data = request.get_json(silent=True) or {}
+    with get_db() as db:
+        row = db.execute(
+            "SELECT * FROM profiles WHERE id = ? AND user_id = ?",
+            (profile_id, session["user_id"]),
+        ).fetchone()
+        if row is None:
+            return jsonify({"error": "Profile not found."}), 404
+        name = data.get("name")
+        if name is not None:
+            name = str(name).strip()
+            if not name or len(name) > 50:
+                return jsonify({"error": "Profile name must be between 1 and 50 characters."}), 400
+            db.execute("UPDATE profiles SET name = ? WHERE id = ?", (name, profile_id))
+        settings = data.get("settings", {})
+        try:
+            settings = normalize_settings(settings)
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
+        if settings:
+            updates = ", ".join(key + " = ?" for key in settings)
+            db.execute(
+                "UPDATE profile_settings SET " + updates + " WHERE profile_id = ?",
+                (*settings.values(), profile_id),
+            )
+        updated = db.execute("SELECT * FROM profiles WHERE id = ?", (profile_id,)).fetchone()
+        result = profile_dict(db, updated)
+    return jsonify(result)
+
+
+@app.delete("/api/profiles/<int:profile_id>")
+@login_required
+def delete_profile(profile_id):
+    with get_db() as db:
+        row = db.execute(
+            "SELECT name FROM profiles WHERE id = ? AND user_id = ?",
+            (profile_id, session["user_id"]),
+        ).fetchone()
+        if row is None:
+            return jsonify({"error": "Profile not found."}), 404
+        if row["name"] in {"Standard Reader", "Focus Reader"}:
+            return jsonify({"error": "The built-in reader profiles cannot be deleted."}), 400
+        db.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
+    return jsonify({"ok": True})
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "The uploaded file is too large (10 MB maximum)."}), 413
+    return "The uploaded file is too large (10 MB maximum).", 413
+
+
+init_db()
+
+
+if __name__ == "__main__":
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")

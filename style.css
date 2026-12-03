@@ -42,6 +42,10 @@ h2.g{font-size:14px;font-weight:700;color:var(--ink2);margin:26px 0 10px}
 .prof span.d{display:block;font-size:14px;color:var(--ink2);line-height:1.4;margin-top:2px}
 .prof[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent)}
 .prof[aria-pressed="true"] .ic{background:var(--accent);color:var(--accent-ink)}
+.profile-custom-row{display:flex;align-items:stretch;gap:6px}
+.profile-custom-row .prof{flex:1;min-width:0}
+.profile-remove{width:38px;flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink2);font-size:20px}
+.profile-remove:hover{border-color:var(--accent);color:var(--accent)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
 .row label,.row .lb{font-size:15px}
 .step{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account | ReadAble</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="screen-body">
+  <main class="screen-wrap">
+    <section class="screen-card" aria-labelledby="page-title">
+      <a class="brand screen-brand" href="{{ url_for('index') }}"><span class="mark" aria-hidden="true">R</span>ReadAble</a>
+      <p class="screen-kicker">Your study space</p>
+      <h1 id="page-title">Create your account</h1>
+      <p class="screen-copy">Make your study material easier to read.</p>
+      <form data-auth-form data-endpoint="/api/signup">
+        <label for="name">Name</label>
+        <input id="name" name="name" autocomplete="name" maxlength="100" required>
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+        <label for="confirm-password">Confirm Password</label>
+        <input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="8" required>
+        <p class="form-message" role="status" aria-live="polite"></p>
+        <button class="primary-btn" type="submit">Create Account</button>
+      </form>
+      <p class="switch-copy">Already have an account? <a href="{{ url_for('login_page') }}">Sign In</a></p>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
+</body>
+</html>

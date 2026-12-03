@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in | ReadAble</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="screen-body">
+  <main class="screen-wrap">
+    <section class="screen-card" aria-labelledby="page-title">
+      <a class="brand screen-brand" href="{{ url_for('index') }}"><span class="mark" aria-hidden="true">R</span>ReadAble</a>
+      <p class="screen-kicker">A calmer way to study</p>
+      <h1 id="page-title">Welcome back</h1>
+      <p class="screen-copy">Make your study material easier to read.</p>
+      <form data-auth-form data-endpoint="/api/login">
+        <label for="identity">Email or username</label>
+        <input id="identity" name="identity" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <p class="form-message" role="status" aria-live="polite"></p>
+        <button class="primary-btn" type="submit">Sign In</button>
+      </form>
+      <p class="switch-copy">New to ReadAble? <a href="{{ url_for('signup_page') }}">Create Account</a></p>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
+</body>
+</html>

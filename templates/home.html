@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your study space | ReadAble</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="screen-body">
+  <header class="home-header">
+    <a class="brand" href="{{ url_for('home_page') }}"><span class="mark" aria-hidden="true">R</span>ReadAble</a>
+    <button class="quiet-btn" id="logout" type="button">Sign out</button>
+  </header>
+  <main class="home-wrap">
+    <p class="screen-kicker">Your study space</p>
+    <h1>Welcome back, {{ name }}</h1>
+    <p class="screen-copy">What would you like to read?</p>
+    <section class="home-grid" aria-label="Add study material">
+      <article class="home-panel">
+        <span class="panel-icon" aria-hidden="true">↑</span>
+        <h2>Upload PDF</h2>
+        <p>Choose a PDF and ReadAble will extract its text for your reader.</p>
+        <form id="upload-form">
+          <label for="pdf-file">Your study material</label>
+          <input id="pdf-file" type="file" accept="application/pdf,.pdf" required>
+          <p class="form-message" id="upload-message" role="status" aria-live="polite"></p>
+          <button class="primary-btn" type="submit">Upload and Continue</button>
+        </form>
+      </article>
+      <article class="home-panel">
+        <span class="panel-icon" aria-hidden="true">¶</span>
+        <h2>Paste Text</h2>
+        <p>Paste notes, a passage, or other text you want to read.</p>
+        <form id="text-form">
+          <label for="material-title">Title <span class="optional">(optional)</span></label>
+          <input id="material-title" maxlength="200" placeholder="e.g. Biology Chapter 2">
+          <label for="material-text">Study material</label>
+          <textarea id="material-text" rows="8" placeholder="Paste your study material here..." required></textarea>
+          <p class="form-message" id="text-message" role="status" aria-live="polite"></p>
+          <button class="primary-btn" type="submit">Continue to Reader</button>
+        </form>
+      </article>
+    </section>
+    <section class="recent-section" aria-labelledby="recent-title">
+      <h2 id="recent-title">Recent Documents</h2>
+      <p class="recent-empty" id="recent-empty">Your saved study materials will appear here.</p>
+      <ul class="recent-list" id="recent-list"></ul>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='js/home.js') }}" defer></script>
+</body>
+</html>
