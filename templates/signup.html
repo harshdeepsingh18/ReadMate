@@ -7,26 +7,62 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body class="screen-body">
-  <main class="screen-wrap">
-    <section class="screen-card" aria-labelledby="page-title">
-      <a class="brand screen-brand" href="{{ url_for('index') }}"><span class="mark" aria-hidden="true">R</span>ReadAble</a>
-      <p class="screen-kicker">Your study space</p>
-      <h1 id="page-title">Create your account</h1>
-      <p class="screen-copy">Make your study material easier to read.</p>
-      <form data-auth-form data-endpoint="/api/signup">
-        <label for="name">Name</label>
-        <input id="name" name="name" autocomplete="name" maxlength="100" required>
-        <label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" required>
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
-        <label for="confirm-password">Confirm Password</label>
-        <input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="8" required>
-        <p class="form-message" role="status" aria-live="polite"></p>
-        <button class="primary-btn" type="submit">Create Account</button>
-      </form>
-      <p class="switch-copy">Already have an account? <a href="{{ url_for('login_page') }}">Sign In</a></p>
+<body class="screen-body signup-page">
+  <main class="signup-layout">
+    <section class="signup-intro" aria-label="About ReadAble">
+      <a class="brand signup-brand" href="{{ url_for('index') }}">
+        <span class="signup-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
+        </span>
+        <span>ReadAble</span>
+      </a>
+
+      <div class="signup-message">
+        <h2><span>Make every</span><span>page easier to follow.</span></h2>
+        <p>Read at your pace.<br>Set it your way.</p>
+      </div>
+
+      <figure class="reading-preview">
+        <div class="preview-page">
+          <h3>Photosynthesis</h3>
+          <p class="preview-highlight">Plants use sunlight to produce energy through a process called photosynthesis.</p>
+          <p>Photosynthesis helps plants grow and supports life on Earth.</p>
+        </div>
+        <figcaption>A reading experience shaped around you.</figcaption>
+      </figure>
+    </section>
+
+    <section class="signup-panel" aria-labelledby="page-title">
+      <div class="signup-form-wrap">
+        <h1 id="page-title">Create your account</h1>
+        <p class="signup-subtitle">Make your study material easier to read.</p>
+        <form class="signup-form" data-auth-form data-endpoint="/api/signup">
+          <div class="signup-field">
+            <label for="name">Name</label>
+            <input id="name" name="name" autocomplete="name" maxlength="100" placeholder="Your full name" required>
+          </div>
+          <div class="signup-field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" placeholder="you@school.edu" required>
+          </div>
+          <div class="signup-field">
+            <label for="password">Password</label>
+            <div class="signup-password">
+              <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required>
+              <button class="password-toggle" type="button" data-password-toggle="password" aria-label="Show password" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-5.5 9.5-5.5 9.5 5.5 9.5 5.5-3.2 5.5-9.5 5.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="signup-field">
+            <label for="confirm-password">Confirm password</label>
+            <input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="8" placeholder="Type it again" required>
+          </div>
+          <p class="form-message" role="status" aria-live="polite"></p>
+          <button class="primary-btn signup-submit" type="submit">Create account</button>
+        </form>
+        <p class="signup-switch">Already have an account? <a href="{{ url_for('login_page') }}">Sign in</a></p>
+      </div>
     </section>
   </main>
   <script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
