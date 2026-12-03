@@ -86,6 +86,70 @@ function loadMaterial(){
     mark();
   }).catch(function(){location.replace('/home')});
 }
+function summaryModeLabel(mode){
+  return mode==='key_points'?'Key Points':mode==='detailed'?'Detailed Summary':'Short Summary';
+}
+function generateSummary(){
+  var materialId=new URLSearchParams(location.search).get('id');
+  var selectedMode=$('[data-summary-mode][aria-pressed="true"]');
+  var mode=selectedMode?selectedMode.dataset.summaryMode:'short';
+  var loading=$('#summary-loading'),error=$('#summary-error');
+  var generateButton=$('#generate-summary'),regenerateButton=$('#regenerate-summary');
+  var modeButtons=$$('[data-summary-mode]');
+  error.hidden=true;
+  $('#summary-copy-status').textContent='';
+  loading.hidden=false;
+  generateButton.disabled=true;
+  regenerateButton.disabled=true;
+  modeButtons.forEach(function(button){button.disabled=true});
+  fetch('/api/materials/'+encodeURIComponent(materialId)+'/summary',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({mode:mode})
+  }).then(function(response){
+    return response.json().catch(function(){return {error:'The server returned an invalid response.'}})
+      .then(function(data){
+        if(!response.ok)throw new Error(data.error||'Unable to generate a summary.');
+        return data;
+      });
+  }).then(function(data){
+    if(typeof data.summary!=='string'||!data.summary.trim())
+      throw new Error('The summary service returned an empty summary.');
+    $('#summary-text').textContent=data.summary;
+    $('#summary-type').textContent=summaryModeLabel(data.mode);
+    $('#summary-result').hidden=false;
+    error.hidden=true;
+  }).catch(function(problem){
+    error.textContent=problem.message||'Unable to generate a summary. Please try again.';
+    error.hidden=false;
+  }).finally(function(){
+    loading.hidden=true;
+    generateButton.disabled=false;
+    regenerateButton.disabled=false;
+    modeButtons.forEach(function(button){button.disabled=false});
+  });
+}
+$$('[data-summary-mode]').forEach(function(button){
+  button.addEventListener('click',function(){
+    $$('[data-summary-mode]').forEach(function(option){
+      option.setAttribute('aria-pressed',String(option===button));
+    });
+  });
+});
+$('#generate-summary').addEventListener('click',generateSummary);
+$('#regenerate-summary').addEventListener('click',generateSummary);
+$('#copy-summary').addEventListener('click',function(){
+  var text=$('#summary-text').textContent;
+  if(!navigator.clipboard||!navigator.clipboard.writeText){
+    $('#summary-copy-status').textContent='Copy is not available in this browser.';
+    return;
+  }
+  navigator.clipboard.writeText(text).then(function(){
+    $('#summary-copy-status').textContent='Summary copied.';
+  }).catch(function(){
+    $('#summary-copy-status').textContent='Could not copy the summary. Please try again.';
+  });
+});
 function sentenceSegments(text){
   if(window.Intl&&Intl.Segmenter){
     return Array.from(new Intl.Segmenter(undefined,{granularity:'sentence'}).segment(text),function(part){

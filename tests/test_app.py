@@ -1,7 +1,11 @@
 import io
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import URLError
 
 import app as readable
 from pypdf import PdfWriter
@@ -87,6 +91,8 @@ class ReadAbleApiTests(unittest.TestCase):
         material_id = created.get_json()["id"]
         reader = self.client.get("/reader?id=" + str(material_id))
         self.assertEqual(reader.status_code, 200)
+        self.assertIn(b'class="summary-panel"', reader.data)
+        self.assertIn(b"AI Summary", reader.data)
         reader.close()
         self.assertIn("Plants use sunlight", self.client.get(
             "/api/materials/" + str(material_id)
@@ -150,6 +156,76 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertIn("Extracted PDF words", response.get_json()["text"])
         stored = self.client.get("/api/materials/" + str(response.get_json()["id"]))
         self.assertEqual(stored.get_json()["file_name"], "lesson.pdf")
+
+    def test_summary_sends_owned_material_to_gemini_without_exposing_key(self):
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text",
+            json={"title": "Photosynthesis", "text": "Plants use sunlight to make food."},
+        ).get_json()
+        gemini_response = io.BytesIO(json.dumps({
+            "candidates": [{
+                "content": {
+                    "parts": [{"text": "- Plants use sunlight.\n- Plants make food."}]
+                }
+            }]
+        }).encode("utf-8"))
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", return_value=gemini_response) as send:
+                response = self.client.post(
+                    "/api/materials/{}/summary".format(material["id"]),
+                    json={"mode": "key_points"},
+                )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["mode"], "key_points")
+        self.assertIn("Plants use sunlight", response.get_json()["summary"])
+        request = send.call_args.args[0]
+        self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
+        prompt = json.loads(request.data)["contents"][0]["parts"][0]["text"]
+        self.assertIn("Plants use sunlight to make food.", prompt)
+        self.assertNotIn("test-key", prompt)
+
+    def test_summary_requires_login_ownership_configuration_and_valid_mode(self):
+        self.assertEqual(self.client.post("/api/materials/1/summary").status_code, 401)
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text", json={"text": "A private lesson."}
+        ).get_json()
+        path = "/api/materials/{}/summary".format(material["id"])
+        self.assertEqual(
+            self.client.post(path, json={"mode": "unknown"}).status_code, 400
+        )
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            missing_key = self.client.post(path, json={"mode": "short"})
+        self.assertEqual(missing_key.status_code, 503)
+        with patch.dict(
+            os.environ, {"GEMINI_API_KEY": "PASTE_YOUR_GEMINI_API_KEY_HERE"}
+        ):
+            with patch.object(readable, "urlopen") as send:
+                placeholder_key = self.client.post(path, json={"mode": "short"})
+        self.assertEqual(placeholder_key.status_code, 503)
+        send.assert_not_called()
+        self.client.post("/api/logout")
+        self.signup("other@example.com", "Other Student")
+        with patch.object(readable, "urlopen") as send:
+            missing_material = self.client.post(path, json={"mode": "short"})
+        self.assertEqual(missing_material.status_code, 404)
+        send.assert_not_called()
+
+    def test_summary_reports_upstream_failure(self):
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text", json={"text": "A short lesson."}
+        ).get_json()
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", side_effect=URLError("offline")):
+                response = self.client.post(
+                    "/api/materials/{}/summary".format(material["id"]),
+                    json={"mode": "short"},
+                )
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("Could not reach", response.get_json()["error"])
 
 
 if __name__ == "__main__":

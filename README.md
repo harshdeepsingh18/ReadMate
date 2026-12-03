@@ -21,11 +21,17 @@ From the home page, upload a text-based PDF (up to 10 MB) or paste study materia
 
 Standard Reader and Focus Reader settings, plus any profiles you add, are saved per student. The Reader uses the browser's Web Speech API for read aloud; available voices depend on the browser and operating system.
 
+## AI summaries
+
+The Reader's optional AI Summary panel uses Google's Gemini API from Flask. Add your key to the root `.env` file by replacing `PASTE_YOUR_GEMINI_API_KEY_HERE` with your Gemini API key. The app loads this file with `python-dotenv` when Flask starts. `.env` is excluded by `.gitignore`; never commit it or put the key in frontend code. Restart Flask after changing the key.
+
+Summaries are generated from the saved text of the currently opened material. The backend checks that the material belongs to the signed-in student before sending its text to Gemini over HTTPS. Text is sent to Google for generation and is not stored by this app as a summary. The API supports short, detailed, and key-point summaries.
+
 ## API overview
 
 - `POST /api/signup`, `POST /api/login`, `POST /api/logout`, `GET /api/me`
 - `POST /api/materials/upload`, `POST /api/materials/text`, `GET /api/materials`
-- `GET /api/materials/<id>`, `DELETE /api/materials/<id>`
+- `GET /api/materials/<id>`, `POST /api/materials/<id>/summary`, `DELETE /api/materials/<id>`
 - `GET /api/profiles`, `POST /api/profiles`, `PUT /api/profiles/<id>`, `DELETE /api/profiles/<id>`
 
 Authenticated API routes use the Flask session cookie. The browser session cookie is HTTP-only and uses `SameSite=Lax`.
