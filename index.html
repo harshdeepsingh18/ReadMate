@@ -90,6 +90,7 @@
         <button type="button" data-summary-mode="short" aria-pressed="true">Short Summary</button>
         <button type="button" data-summary-mode="detailed" aria-pressed="false">Detailed Summary</button>
         <button type="button" data-summary-mode="key_points" aria-pressed="false">Key Points</button>
+        <button type="button" data-summary-mode="simplify" aria-pressed="false">Simplify Text</button>
       </div>
       <button class="summary-generate" id="generate-summary" type="button">
         <svg class="i" aria-hidden="true"><use href="#sparkle"/></svg>
@@ -109,6 +110,20 @@
         <p class="summary-copy-status" id="summary-copy-status" role="status" aria-live="polite"></p>
         <button class="summary-regenerate" id="regenerate-summary" type="button">Regenerate summary</button>
       </section>
+      <form class="summary-ask" id="ask-ai-form">
+        <label for="ai-question">Ask about this material</label>
+        <textarea id="ai-question" name="question" rows="3" maxlength="1000" placeholder="Type a question about what you are reading…" required></textarea>
+        <button class="summary-generate ask-submit" id="ask-ai-button" type="submit">Ask AI</button>
+        <div class="summary-loading" id="ask-ai-loading" role="status" hidden>
+          <span class="summary-spinner" aria-hidden="true"></span>
+          <span>Finding an answer in your material…</span>
+        </div>
+        <p class="summary-error" id="ask-ai-error" role="alert" hidden></p>
+        <section class="summary-result" id="ask-ai-result" aria-label="Answer from your material" hidden>
+          <div class="summary-result-heading">Answer</div>
+          <div class="summary-content" id="ask-ai-answer"></div>
+        </section>
+      </form>
     </aside>
   </div>
 </main>

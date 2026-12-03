@@ -8,8 +8,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 import app as readable
-from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+import pymupdf
 
 
 class ReadAbleApiTests(unittest.TestCase):
@@ -130,30 +129,20 @@ class ReadAbleApiTests(unittest.TestCase):
 
     def test_pdf_text_is_extracted_and_stored(self):
         self.signup()
-        writer = PdfWriter()
-        page = writer.add_blank_page(width=300, height=300)
-        font = DictionaryObject({
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject("/Helvetica"),
-        })
-        font_ref = writer._add_object(font)
-        page[NameObject("/Resources")] = DictionaryObject({
-            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})
-        })
-        content = DecodedStreamObject()
-        content.set_data(b"BT /F1 14 Tf 50 200 Td (Extracted PDF words) Tj ET")
-        page[NameObject("/Contents")] = writer._add_object(content)
-        pdf = io.BytesIO()
-        writer.write(pdf)
+        document = pymupdf.open()
+        document.new_page().insert_text((50, 50), "Extracted PDF words on page one")
+        document.new_page().insert_text((50, 50), "Extracted PDF words on page two")
+        pdf = document.tobytes()
+        document.close()
 
         response = self.client.post(
             "/api/materials/upload",
-            data={"file": (io.BytesIO(pdf.getvalue()), "lesson.pdf")},
+            data={"file": (io.BytesIO(pdf), "lesson.pdf")},
             content_type="multipart/form-data",
         )
         self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertIn("Extracted PDF words", response.get_json()["text"])
+        self.assertIn("page one", response.get_json()["text"])
+        self.assertIn("page two", response.get_json()["text"])
         stored = self.client.get("/api/materials/" + str(response.get_json()["id"]))
         self.assertEqual(stored.get_json()["file_name"], "lesson.pdf")
 
@@ -181,10 +170,67 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertEqual(response.get_json()["mode"], "key_points")
         self.assertIn("Plants use sunlight", response.get_json()["summary"])
         request = send.call_args.args[0]
+        self.assertIn("/models/gemini-3.5-flash-lite:generateContent", request.full_url)
         self.assertEqual(request.get_header("X-goog-api-key"), "test-key")
         prompt = json.loads(request.data)["contents"][0]["parts"][0]["text"]
         self.assertIn("Plants use sunlight to make food.", prompt)
         self.assertNotIn("test-key", prompt)
+
+    def test_simplify_and_ask_ai_use_the_owned_document(self):
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text",
+            json={"title": "Photosynthesis", "text": "Plants use sunlight to make food."},
+        ).get_json()
+        responses = [
+            io.BytesIO(json.dumps({
+                "candidates": [{
+                    "content": {"parts": [{"text": "Plants make their own food using sunlight."}]}
+                }]
+            }).encode("utf-8")),
+            io.BytesIO(json.dumps({
+                "candidates": [{
+                    "content": {"parts": [{"text": "Sunlight provides the energy."}]}
+                }]
+            }).encode("utf-8")),
+        ]
+        path = "/api/materials/{}/summary".format(material["id"])
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", side_effect=responses) as send:
+                simplified = self.client.post(path, json={"mode": "simplify"})
+                answer = self.client.post(
+                    "/api/materials/{}/ask".format(material["id"]),
+                    json={"question": "What does sunlight provide?"},
+                )
+
+        self.assertEqual(simplified.status_code, 200, simplified.get_json())
+        self.assertEqual(simplified.get_json()["mode"], "simplify")
+        self.assertIn("Plants make their own food", simplified.get_json()["summary"])
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertIn("Sunlight provides", answer.get_json()["answer"])
+        simplify_prompt = json.loads(send.call_args_list[0].args[0].data)["contents"][0]["parts"][0]["text"]
+        ask_request = send.call_args_list[1].args[0]
+        ask_prompt = json.loads(ask_request.data)["contents"][0]["parts"][0]["text"]
+        self.assertIn("Plants use sunlight to make food.", simplify_prompt)
+        self.assertIn("Plants use sunlight to make food.", ask_prompt)
+        self.assertIn("What does sunlight provide?", ask_prompt)
+        self.assertEqual(ask_request.get_header("X-goog-api-key"), "test-key")
+
+        self.assertEqual(
+            self.client.post("/api/materials/{}/ask".format(material["id"]),
+                             json={"question": "   "}).status_code,
+            400,
+        )
+        self.client.post("/api/logout")
+        self.signup("other@example.com", "Other Student")
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen") as send:
+                denied = self.client.post(
+                    "/api/materials/{}/ask".format(material["id"]),
+                    json={"question": "What is photosynthesis?"},
+                )
+        self.assertEqual(denied.status_code, 404)
+        send.assert_not_called()
 
     def test_summary_requires_login_ownership_configuration_and_valid_mode(self):
         self.assertEqual(self.client.post("/api/materials/1/summary").status_code, 401)

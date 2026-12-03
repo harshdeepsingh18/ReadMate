@@ -90,7 +90,7 @@ article{max-width:var(--measure);margin:0 auto;padding:28px 22px 270px;transitio
 .summary-eyebrow{display:block;margin-bottom:3px;color:#748174;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
 .summary-heading h2{margin:0;color:#214b3b;font:600 22px/1.2 var(--f-serif)}
 .summary-description{margin:16px 0 0;color:#69756b;font-size:14px;line-height:1.55}
-.summary-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:18px 0 14px;padding:4px;border:1px solid #e3e5dc;border-radius:13px;background:#f1f1e9}
+.summary-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:18px 0 14px;padding:4px;border:1px solid #e3e5dc;border-radius:13px;background:#f1f1e9}
 .summary-modes button{min-width:0;min-height:40px;padding:6px 4px;border:1px solid transparent;border-radius:9px;background:transparent;color:#667267;font-size:12px;font-weight:700;line-height:1.2}
 .summary-modes button:hover{color:#214b3b;background:rgba(255,255,255,.55)}
 .summary-modes button[aria-pressed="true"]{border-color:#dbe4d7;background:#fffef9;color:#214b3b;box-shadow:0 1px 3px rgba(32,54,39,.08)}
@@ -109,6 +109,12 @@ article{max-width:var(--measure);margin:0 auto;padding:28px 22px 270px;transitio
 .summary-content{margin-top:12px;color:#3c493f;font-size:14px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
 .summary-copy-status{min-height:18px;margin:8px 0 0;color:#67766a;font-size:12px}
 .summary-regenerate{width:100%;margin-top:8px}
+.summary-ask{margin-top:22px;padding-top:18px;border-top:1px solid #e5e6dd}
+.summary-ask label{display:block;margin-bottom:8px;color:#214b3b;font-size:13px;font-weight:700}
+.summary-ask textarea{display:block;width:100%;min-height:84px;resize:vertical;padding:11px 12px;border:1px solid #dfe1d7;border-radius:11px;background:#fffef9;color:#26372e;font:inherit;font-size:14px;line-height:1.5;transition:border-color .18s,box-shadow .18s}
+.summary-ask textarea::placeholder{color:#8a9186}
+.summary-ask textarea:focus{outline:none;border-color:#78927b;box-shadow:0 0 0 3px rgba(120,146,123,.15)}
+.summary-ask .ask-submit{margin-top:10px}
 .summary-panel [hidden]{display:none}
 .meta{font-size:15px;color:var(--ink2);margin:0 0 14px}
 h1{font-family:var(--read);font-weight:600;font-size:calc(var(--fs)*1.9);line-height:1.15;letter-spacing:-.015em;margin:0 0 18px;text-wrap:balance}

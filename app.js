@@ -87,7 +87,9 @@ function loadMaterial(){
   }).catch(function(){location.replace('/home')});
 }
 function summaryModeLabel(mode){
-  return mode==='key_points'?'Key Points':mode==='detailed'?'Detailed Summary':'Short Summary';
+  return mode==='key_points'?'Key Points':
+    mode==='detailed'?'Detailed Summary':
+    mode==='simplify'?'Simplified Text':'Short Summary';
 }
 function generateSummary(){
   var materialId=new URLSearchParams(location.search).get('id');
@@ -138,6 +140,40 @@ $$('[data-summary-mode]').forEach(function(button){
 });
 $('#generate-summary').addEventListener('click',generateSummary);
 $('#regenerate-summary').addEventListener('click',generateSummary);
+$('#ask-ai-form').addEventListener('submit',function(event){
+  event.preventDefault();
+  var materialId=new URLSearchParams(location.search).get('id');
+  var question=$('#ai-question').value.trim();
+  var button=$('#ask-ai-button');
+  var loading=$('#ask-ai-loading');
+  var error=$('#ask-ai-error');
+  error.hidden=true;
+  $('#ask-ai-result').hidden=true;
+  loading.hidden=false;
+  button.disabled=true;
+  fetch('/api/materials/'+encodeURIComponent(materialId)+'/ask',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question:question})
+  }).then(function(response){
+    return response.json().catch(function(){return {error:'The server returned an invalid response.'}})
+      .then(function(data){
+        if(!response.ok)throw new Error(data.error||'Unable to answer that question.');
+        return data;
+      });
+  }).then(function(data){
+    if(typeof data.answer!=='string'||!data.answer.trim())
+      throw new Error('The AI service returned an empty answer.');
+    $('#ask-ai-answer').textContent=data.answer;
+    $('#ask-ai-result').hidden=false;
+  }).catch(function(problem){
+    error.textContent=problem.message||'Unable to answer that question. Please try again.';
+    error.hidden=false;
+  }).finally(function(){
+    loading.hidden=true;
+    button.disabled=false;
+  });
+});
 $('#copy-summary').addEventListener('click',function(){
   var text=$('#summary-text').textContent;
   if(!navigator.clipboard||!navigator.clipboard.writeText){
