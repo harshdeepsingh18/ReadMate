@@ -41,7 +41,8 @@ The Reader also has a floating **Read Mate AI** assistant. It receives the curre
 - `GET /chat`, `GET /api/chats`, `GET /api/chats/<id>`, `POST /api/chats/messages`
 - `POST /api/materials/upload`, `POST /api/materials/text`, `GET /api/materials`
 - `GET /api/materials/<id>`, `POST /api/materials/<id>/summary`, `POST /api/materials/<id>/ask`, `DELETE /api/materials/<id>`
-- `POST /api/materials/<id>/chat` for contextual, page-session Reader chat
+- `POST /api/chat` for contextual Reader chat (`material_id`, `message`, optional `history`)
+- `POST /api/materials/<id>/chat` is retained as a compatibility alias
 - `GET /api/profiles`, `POST /api/profiles`, `PUT /api/profiles/<id>`, `DELETE /api/profiles/<id>`
 
 Authenticated API routes use the Flask session cookie. The browser session cookie is HTTP-only and uses `SameSite=Lax`.

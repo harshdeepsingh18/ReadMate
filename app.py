@@ -177,16 +177,58 @@ def json_data():
     return data if isinstance(data, dict) else {}
 
 
+def is_reader_chat_api_request():
+    path = request.path.rstrip("/")
+    return path == "/api/chat" or re.fullmatch(
+        r"/api/materials/\d+/chat", path
+    ) is not None
+
+
+def chat_error(message, status):
+    return jsonify({"success": False, "error": message}), status
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not session.get("user_id"):
             if request.path.startswith("/api/"):
+                if is_reader_chat_api_request():
+                    return chat_error("Please sign in to continue.", 401)
                 return jsonify({"error": "Please sign in to continue."}), 401
             return redirect(url_for("signup_page"))
         return view(*args, **kwargs)
 
     return wrapped
+
+
+@app.errorhandler(404)
+def handle_not_found(error):
+    if is_reader_chat_api_request():
+        return chat_error("The chat endpoint was not found. Restart Flask to load the latest routes.", 404)
+    return error
+
+
+@app.errorhandler(405)
+def handle_method_not_allowed(error):
+    if is_reader_chat_api_request():
+        return chat_error("Use POST to send a message to the chat endpoint.", 405)
+    return error
+
+
+@app.errorhandler(413)
+def handle_request_too_large(error):
+    if is_reader_chat_api_request():
+        return chat_error("This chat request is too large.", 413)
+    return error
+
+
+@app.errorhandler(500)
+def handle_internal_server_error(error):
+    if is_reader_chat_api_request():
+        app.logger.error("An unhandled error occurred in the Reader chat endpoint.")
+        return chat_error("The chat service encountered a server error. Please try again.", 500)
+    return error
 
 
 def current_user():
@@ -515,22 +557,35 @@ def get_material(material_id):
 @app.post("/api/materials/<int:material_id>/chat")
 @login_required
 def chat_about_material(material_id):
+    return process_reader_chat(material_id, json_data())
+
+
+@app.post("/api/chat")
+@login_required
+def reader_chat():
     data = json_data()
+    material_id = data.get("material_id")
+    if isinstance(material_id, bool) or not isinstance(material_id, int) or material_id < 1:
+        return chat_error("Choose a valid open study material.", 400)
+    return process_reader_chat(material_id, data)
+
+
+def process_reader_chat(material_id, data):
     message = data.get("message", "")
     history = data.get("history", [])
     if not isinstance(message, str) or not message.strip():
-        return jsonify({"error": "Type a message before sending."}), 400
+        return chat_error("Type a message before sending.", 400)
     message = message.strip()
     if len(message) > MAX_CHAT_MESSAGE_CHARS:
-        return jsonify({"error": "Your message is too long. Please shorten it."}), 400
+        return chat_error("Your message is too long. Please shorten it.", 400)
     if not isinstance(history, list) or len(history) > MAX_READER_CHAT_HISTORY_MESSAGES:
-        return jsonify({"error": "This chat has too much history. Start a new conversation."}), 400
+        return chat_error("This chat has too much history. Start a new conversation.", 400)
 
     contents = []
     expected_role = "user"
     for item in history:
         if not isinstance(item, dict) or set(item) != {"role", "content"}:
-            return jsonify({"error": "The chat history is invalid."}), 400
+            return chat_error("The chat history is invalid.", 400)
         role = item.get("role")
         content = item.get("content")
         if (
@@ -539,14 +594,14 @@ def chat_about_material(material_id):
             or not content.strip()
             or len(content) > MAX_CHAT_MESSAGE_CHARS
         ):
-            return jsonify({"error": "The chat history is invalid."}), 400
+            return chat_error("The chat history is invalid.", 400)
         contents.append({
             "role": "user" if role == "user" else "model",
             "parts": [{"text": content.strip()}],
         })
         expected_role = "assistant" if expected_role == "user" else "user"
     if history and history[-1]["role"] != "assistant":
-        return jsonify({"error": "The chat history is incomplete."}), 400
+        return chat_error("The chat history is incomplete.", 400)
 
     with get_db() as db:
         material = db.execute(
@@ -555,11 +610,9 @@ def chat_about_material(material_id):
             (material_id, session["user_id"]),
         ).fetchone()
     if material is None:
-        return jsonify({"error": "Study material not found."}), 404
+        return chat_error("Study material not found.", 404)
     if len(material["original_text"]) > MAX_SUMMARY_TEXT_CHARS:
-        return jsonify({
-            "error": "This document is too long to use as chat context."
-        }), 413
+        return chat_error("This document is too long to use as chat context.", 413)
 
     contents.append({"role": "user", "parts": [{"text": message}]})
     system_instruction = (
@@ -583,8 +636,13 @@ def chat_about_material(material_id):
         },
     })
     if error_response:
-        return error_response
-    return jsonify({"reply": reply})
+        failure_response = app.make_response(error_response)
+        error_data = failure_response.get_json(silent=True) or {}
+        return chat_error(
+            error_data.get("error", "AI generation failed. Please try again."),
+            failure_response.status_code,
+        )
+    return jsonify({"success": True, "answer": reply})
 
 
 def generate_gemini_response(payload):

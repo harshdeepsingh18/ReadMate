@@ -117,8 +117,9 @@ class ReadAbleApiTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             with patch.object(readable, "urlopen", return_value=gemini_response) as send:
                 response = self.client.post(
-                    "/api/materials/{}/chat".format(material["id"]),
+                    "/api/chat",
                     json={
+                        "material_id": material["id"],
                         "message": "Why can I see the Moon?",
                         "history": [
                             {"role": "user", "content": "What does the Moon do?"},
@@ -128,7 +129,8 @@ class ReadAbleApiTests(unittest.TestCase):
                 )
 
         self.assertEqual(response.status_code, 200, response.get_json())
-        self.assertIn("reflects sunlight", response.get_json()["reply"])
+        self.assertEqual(response.get_json()["success"], True)
+        self.assertIn("reflects sunlight", response.get_json()["answer"])
         self.assertNotIn("test-key", response.get_data(as_text=True))
         gemini_request = send.call_args.args[0]
         payload = json.loads(gemini_request.data)
@@ -146,10 +148,28 @@ class ReadAbleApiTests(unittest.TestCase):
                 0,
             )
 
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(readable, "urlopen", return_value=io.BytesIO(json.dumps({
+                "candidates": [{
+                    "content": {"parts": [{"text": "The Moon reflects sunlight."}]}
+                }]
+            }).encode("utf-8"))):
+                alias = self.client.post(
+                    "/api/materials/{}/chat".format(material["id"]),
+                    json={"message": "Why can I see the Moon?"},
+                )
+        self.assertEqual(alias.status_code, 200)
+        self.assertEqual(alias.get_json()["success"], True)
+        self.assertIn("answer", alias.get_json())
+
         self.assertEqual(
             self.client.post(
-                "/api/materials/{}/chat".format(material["id"]),
-                json={"message": "Hi", "history": [{"role": "assistant", "content": "Hello"}]},
+                "/api/chat",
+                json={
+                    "material_id": material["id"],
+                    "message": "Hi",
+                    "history": [{"role": "assistant", "content": "Hello"}],
+                },
             ).status_code,
             400,
         )
@@ -165,7 +185,7 @@ class ReadAbleApiTests(unittest.TestCase):
 
     def test_reader_chat_requires_login_and_reports_gemini_errors(self):
         self.assertEqual(
-            self.client.post("/api/materials/1/chat", json={"message": "Hello"}).status_code,
+            self.client.post("/api/chat", json={"material_id": 1, "message": "Hello"}).status_code,
             401,
         )
         self.signup()
@@ -174,6 +194,14 @@ class ReadAbleApiTests(unittest.TestCase):
         ).get_json()
         path = "/api/materials/{}/chat".format(material["id"])
         self.assertEqual(self.client.post(path, json={"message": " "}).status_code, 400)
+        wrong_method = self.client.get("/api/chat")
+        self.assertEqual(wrong_method.status_code, 405)
+        self.assertEqual(wrong_method.get_json()["success"], False)
+        empty_message = self.client.post(
+            "/api/chat", json={"material_id": material["id"], "message": ""}
+        )
+        self.assertEqual(empty_message.status_code, 400)
+        self.assertEqual(empty_message.get_json()["success"], False)
         self.assertEqual(
             self.client.post(path, json={"message": "Hello", "history": [{"role": "nope"}]}).status_code,
             400,
@@ -182,7 +210,44 @@ class ReadAbleApiTests(unittest.TestCase):
             with patch.object(readable, "urlopen", side_effect=URLError("offline")):
                 response = self.client.post(path, json={"message": "Explain the reading."})
         self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["success"], False)
         self.assertIn("Could not reach", response.get_json()["error"])
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(
+                readable, "urlopen", return_value=io.BytesIO(b'{"candidates":[]}')
+            ):
+                empty_response = self.client.post(
+                    "/api/chat",
+                    json={"material_id": material["id"], "message": "Explain the reading."},
+                )
+        self.assertEqual(empty_response.status_code, 502)
+        self.assertEqual(empty_response.get_json()["success"], False)
+        self.assertIn("could not process", empty_response.get_json()["error"])
+
+    def test_reader_chat_returns_json_for_unhandled_server_errors(self):
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text", json={"text": "A short reading."}
+        ).get_json()
+        path = "/api/chat"
+        original_propagation = readable.app.config.get("PROPAGATE_EXCEPTIONS")
+        readable.app.config["PROPAGATE_EXCEPTIONS"] = False
+        try:
+            with patch.object(
+                readable,
+                "generate_gemini_response",
+                side_effect=RuntimeError("test backend failure"),
+            ):
+                response = self.client.post(
+                    path,
+                    json={"material_id": material["id"], "message": "Explain this."},
+                )
+        finally:
+            readable.app.config["PROPAGATE_EXCEPTIONS"] = original_propagation
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.get_json()["success"], False)
+        self.assertIn("server error", response.get_json()["error"])
 
     def test_profiles_save_settings_and_reject_invalid_values(self):
         self.signup()

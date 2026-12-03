@@ -110,20 +110,6 @@
         <p class="summary-copy-status" id="summary-copy-status" role="status" aria-live="polite"></p>
         <button class="summary-regenerate" id="regenerate-summary" type="button">Regenerate summary</button>
       </section>
-      <form class="summary-ask" id="ask-ai-form">
-        <label for="ai-question">Ask about this material</label>
-        <textarea id="ai-question" name="question" rows="3" maxlength="1000" placeholder="Type a question about what you are reading…" required></textarea>
-        <button class="summary-generate ask-submit" id="ask-ai-button" type="submit">Ask AI</button>
-        <div class="summary-loading" id="ask-ai-loading" role="status" hidden>
-          <span class="summary-spinner" aria-hidden="true"></span>
-          <span>Finding an answer in your material…</span>
-        </div>
-        <p class="summary-error" id="ask-ai-error" role="alert" hidden></p>
-        <section class="summary-result" id="ask-ai-result" aria-label="Answer from your material" hidden>
-          <div class="summary-result-heading">Answer</div>
-          <div class="summary-content" id="ask-ai-answer"></div>
-        </section>
-      </form>
     </aside>
   </div>
 </main>
@@ -152,7 +138,7 @@
   </div>
   <form class="reader-chat-form" id="reader-chat-form">
     <label class="sr-only" for="reader-chat-input">Message Read Mate AI</label>
-    <textarea id="reader-chat-input" rows="1" maxlength="4000" placeholder="Ask about this material…" required></textarea>
+    <textarea id="reader-chat-input" rows="2" maxlength="4000" placeholder="Message Read Mate AI..." required></textarea>
     <button type="submit" id="reader-chat-send" aria-label="Send message">
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
     </button>

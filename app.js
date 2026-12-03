@@ -189,18 +189,117 @@ $('#copy-summary').addEventListener('click',function(){
 var readerChatHistory=[],readerChatCloseTimer=null;
 var readerChatPanel=$('#reader-chat-panel');
 var readerChatLauncher=$('#reader-chat-launcher');
+var readerChatPositionKey='readmate-reader-chat-position';
+var readerChatHasSavedPosition=false,readerChatDrag=null;
+function setReaderChatPosition(left,top,save){
+  readerChatPanel.classList.add('is-positioned');
+  readerChatPanel.style.right='auto';
+  readerChatPanel.style.bottom='auto';
+  var panelWidth=readerChatPanel.offsetWidth,panelHeight=readerChatPanel.offsetHeight;
+  if(!panelWidth||!panelHeight)return;
+  var maxLeft=Math.max(8,window.innerWidth-panelWidth-8);
+  var maxTop=Math.max(8,window.innerHeight-panelHeight-8);
+  var position={
+    left:Math.round(Math.min(Math.max(8,left),maxLeft)),
+    top:Math.round(Math.min(Math.max(8,top),maxTop))
+  };
+  readerChatPanel.style.left=position.left+'px';
+  readerChatPanel.style.top=position.top+'px';
+  if(save){
+    try{
+      window.localStorage.setItem(readerChatPositionKey,JSON.stringify(position));
+      readerChatHasSavedPosition=true;
+    }catch(error){
+      console.warn('Could not save the Read Mate AI window position.',error);
+    }
+  }
+}
+try{
+  var savedReaderChatPosition=JSON.parse(window.localStorage.getItem(readerChatPositionKey));
+  if(savedReaderChatPosition&&Number.isFinite(savedReaderChatPosition.left)&&Number.isFinite(savedReaderChatPosition.top)){
+    readerChatPanel.classList.add('is-positioned');
+    readerChatPanel.style.left=savedReaderChatPosition.left+'px';
+    readerChatPanel.style.top=savedReaderChatPosition.top+'px';
+    readerChatPanel.style.right='auto';
+    readerChatPanel.style.bottom='auto';
+    readerChatHasSavedPosition=true;
+  }
+}catch(error){
+  console.warn('Could not restore the Read Mate AI window position.',error);
+}
+var readerChatHeader=readerChatPanel.querySelector('.reader-chat-header');
+readerChatHeader.addEventListener('pointerdown',function(event){
+  if(!event.isPrimary||event.button!==0||event.target.closest('button,a,input,textarea,select,[contenteditable="true"]'))return;
+  var rect=readerChatPanel.getBoundingClientRect();
+  readerChatDrag={pointerId:event.pointerId,offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top};
+  document.body.classList.add('reader-chat-dragging');
+  event.preventDefault();
+});
+document.addEventListener('pointermove',function(event){
+  if(!readerChatDrag||readerChatDrag.pointerId!==event.pointerId)return;
+  event.preventDefault();
+  setReaderChatPosition(event.clientX-readerChatDrag.offsetX,event.clientY-readerChatDrag.offsetY,false);
+});
+function finishReaderChatDrag(event){
+  if(!readerChatDrag||readerChatDrag.pointerId!==event.pointerId)return;
+  readerChatDrag=null;
+  document.body.classList.remove('reader-chat-dragging');
+  var rect=readerChatPanel.getBoundingClientRect();
+  setReaderChatPosition(rect.left,rect.top,true);
+}
+document.addEventListener('pointerup',finishReaderChatDrag);
+document.addEventListener('pointercancel',finishReaderChatDrag);
+window.addEventListener('resize',function(){
+  if(readerChatPanel.hidden||!readerChatPanel.classList.contains('is-positioned'))return;
+  setReaderChatPosition(parseFloat(readerChatPanel.style.left),parseFloat(readerChatPanel.style.top),readerChatHasSavedPosition);
+});
+var readerChatInput=$('#reader-chat-input');
+function resizeReaderChatInput(){
+  readerChatInput.style.height='auto';
+  var maxHeight=parseFloat(window.getComputedStyle(readerChatInput).maxHeight)||180;
+  var contentHeight=readerChatInput.scrollHeight;
+  readerChatInput.style.height=Math.min(contentHeight,maxHeight)+'px';
+  readerChatInput.style.overflowY=contentHeight>maxHeight?'auto':'hidden';
+  readerChatInput.scrollTop=readerChatInput.scrollHeight;
+}
+readerChatInput.addEventListener('input',resizeReaderChatInput);
+resizeReaderChatInput();
+function readerChatResponse(response){
+  return response.text().then(function(body){
+    var data;
+    try{data=JSON.parse(body)}catch(_error){
+      if(response.status===404)
+        throw new Error('The chat endpoint was not found. Restart Flask so it loads the latest chat route.');
+      if(!response.ok)
+        throw new Error('The chat service returned HTTP '+response.status+' without JSON. Check the Flask terminal for details.');
+      throw new Error('The chat service returned an unreadable response. Check the Flask terminal for details.');
+    }
+    if(!data||typeof data!=='object'||Array.isArray(data))
+      throw new Error('The chat service returned an invalid JSON response. Please try again.');
+    if(!response.ok||data.success!==true)
+      throw new Error(data.error||'Read Mate AI could not answer. Please try again.');
+    if(typeof data.answer!=='string'||!data.answer.trim())
+      throw new Error(data.error||'Read Mate AI returned an empty answer. Please try again.');
+    return data;
+  });
+}
 function setReaderChatOpen(open){
   if(readerChatCloseTimer){clearTimeout(readerChatCloseTimer);readerChatCloseTimer=null}
   readerChatLauncher.setAttribute('aria-expanded',String(open));
   readerChatPanel.setAttribute('aria-hidden',String(!open));
   if(open){
     readerChatPanel.hidden=false;
-    requestAnimationFrame(function(){
-      readerChatPanel.classList.add('is-open');
-      $('#reader-chat-input').focus();
-      var list=$('#reader-chat-messages');
-      list.scrollTop=list.scrollHeight;
-    });
+    var rect=readerChatPanel.getBoundingClientRect();
+    var left=readerChatPanel.classList.contains('is-positioned')
+      ?parseFloat(readerChatPanel.style.left):rect.left;
+    var top=readerChatPanel.classList.contains('is-positioned')
+      ?parseFloat(readerChatPanel.style.top):rect.top-12;
+    setReaderChatPosition(left,top,readerChatHasSavedPosition);
+    void readerChatPanel.offsetWidth;
+    readerChatPanel.classList.add('is-open');
+    $('#reader-chat-input').focus();
+    var list=$('#reader-chat-messages');
+    list.scrollTop=list.scrollHeight;
   }else{
     readerChatPanel.classList.remove('is-open');
     readerChatCloseTimer=setTimeout(function(){
@@ -224,33 +323,34 @@ $('#reader-chat-close').addEventListener('click',function(){setReaderChatOpen(fa
 $('#reader-chat-form').addEventListener('submit',function(event){
   event.preventDefault();
   var input=$('#reader-chat-input'),message=input.value.trim();
-  if(!message)return;
+  var sendButton=$('#reader-chat-send');
+  if(!message||input.disabled||sendButton.disabled)return;
   var materialId=new URLSearchParams(location.search).get('id');
-  var sendButton=$('#reader-chat-send'),typing=$('#reader-chat-typing'),error=$('#reader-chat-error');
+  var typing=$('#reader-chat-typing'),error=$('#reader-chat-error');
+  if(!materialId){
+    error.textContent='Open a study material before asking Read Mate AI.';
+    error.hidden=false;
+    return;
+  }
   error.hidden=true;
   appendReaderChatMessage('user',message);
   input.value='';
+  resizeReaderChatInput();
   input.disabled=true;
   sendButton.disabled=true;
   typing.hidden=false;
-  fetch('/api/materials/'+encodeURIComponent(materialId)+'/chat',{
+  fetch('/api/chat',{
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({message:message,history:readerChatHistory})
-  }).then(function(response){
-    return response.json().catch(function(){return {error:'The server returned an invalid response.'}})
-      .then(function(data){
-        if(!response.ok)throw new Error(data.error||'Read Mate AI is unavailable right now.');
-        return data;
-      });
-  }).then(function(data){
-    if(typeof data.reply!=='string'||!data.reply.trim())
-      throw new Error('Read Mate AI returned an empty reply. Please try again.');
-    readerChatHistory.push({role:'user',content:message},{role:'assistant',content:data.reply});
+    body:JSON.stringify({material_id:Number(materialId),message:message,history:readerChatHistory})
+  }).then(readerChatResponse).then(function(data){
+    readerChatHistory.push({role:'user',content:message},{role:'assistant',content:data.answer});
     if(readerChatHistory.length>12)readerChatHistory=readerChatHistory.slice(-12);
-    appendReaderChatMessage('assistant',data.reply);
+    appendReaderChatMessage('assistant',data.answer);
   }).catch(function(problem){
-    error.textContent=problem.message||'Sorry, I could not get a reply. Please try again.';
+    error.textContent=problem instanceof TypeError
+      ?'Could not connect to Read Mate. Check that Flask is running, then try again.'
+      :(problem.message||'Sorry, I could not get a reply. Please try again.');
     error.hidden=false;
   }).finally(function(){
     typing.hidden=true;
