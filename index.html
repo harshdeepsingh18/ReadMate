@@ -15,6 +15,7 @@
 <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 <symbol id="play-icon" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
 <symbol id="pause-icon" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+<symbol id="stop-icon" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
 <symbol id="vol" viewBox="0 0 24 24"><path d="M11 4.7 6.5 9H3v6h3.5l4.5 4.3z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
 <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -51,7 +52,6 @@
   <button class="tog" data-tog="rm" aria-pressed="false"><span>Reduce motion</span><span class="t"></span></button>
 
   <p class="note"><svg class="i" style="width:18px;height:18px"><use href="#shield"/></svg><span id="settings-status" role="status">Your settings are saved to your account.</span></p>
-  <button class="reader-logout" id="reader-logout" type="button">Sign out</button>
 </aside>
 <div class="scrim" id="scrim"></div>
 
@@ -59,6 +59,7 @@
   <div class="top">
     <span class="crumb">Science, Grade 7 &nbsp;/&nbsp; Earth and Space</span>
     <button class="pill openbtn" id="open"><svg class="i"><use href="#sliders"/></svg>Adjust</button>
+    <button class="pill reader-signout" id="reader-logout" type="button">Sign out</button>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
   </div>
   <article>
@@ -79,21 +80,44 @@
 <div class="pop" id="pop" role="dialog" aria-live="polite"><b id="pw"></b><p id="pd"></p><button id="ps"><svg class="i" style="width:16px;height:16px"><use href="#vol"/></svg>Hear it</button></div>
 
 <div class="dock" role="group" aria-label="Reading controls">
-  <button class="play" id="play" type="button" aria-label="Read aloud"><svg class="i"><use href="#play-icon" id="pi"/></svg></button>
-  <div class="tx">
-    <b id="st">Read aloud</b>
-    <span id="pos">Paragraph 1 of 5</span>
-    <span id="word-position" aria-live="off">Word 0 of 0</span>
-    <span id="sentence-position" aria-live="polite">Sentence 0 of 0</span>
+  <div class="player-play">
+    <span class="player-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="4" height="8" rx="2"/><rect x="17" y="12" width="4" height="8" rx="2"/></svg></span>
+    <button class="play" id="play" type="button" aria-label="Read aloud"><svg class="i"><use href="#play-icon" id="pi"/></svg></button>
   </div>
-  <div class="speech-actions">
-    <button class="speech-btn" id="pause" type="button" disabled>Pause</button>
-    <button class="speech-btn" id="stop" type="button" disabled>Stop</button>
-    <label class="speed-control" for="speed">Speed <output id="speed-value">1.0x</output>
-      <input id="speed" type="range" min="0.6" max="2" step="0.1" value="1" aria-label="Reading speed">
-    </label>
+
+  <div class="player-summary">
+    <b class="player-title" id="st">Read aloud</b>
+    <div class="player-stats">
+      <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h9l5 5v12H5z"/><path d="M14 3.5v5h5"/></svg><span id="pos">Paragraph 1 of 5</span></span>
+      <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg><span id="word-position" aria-live="off">Word 0 of 0</span></span>
+      <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6M12 2v3"/></svg><span id="sentence-position" aria-live="polite">Sentence 0 of 0</span></span>
+    </div>
   </div>
-  <div class="nav"><button id="prev" aria-label="Previous paragraph"><svg class="i"><use href="#up"/></svg></button><button id="next" aria-label="Next paragraph"><svg class="i"><use href="#down"/></svg></button></div>
+
+  <div class="player-actions">
+    <div class="player-buttons">
+      <button class="speech-btn pause-btn" id="pause" type="button" disabled><svg class="i"><use href="#pause-icon"/></svg><span id="pause-label">Pause</span></button>
+      <button class="speech-btn stop-btn" id="stop" type="button" disabled><svg class="i"><use href="#stop-icon"/></svg><span>Stop</span></button>
+    </div>
+    <div class="player-speed">
+      <label for="speed">Speed</label>
+      <select id="speed" aria-label="Reading speed">
+        <option value="0.6">0.6x</option>
+        <option value="0.8">0.8x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.2">1.2x</option>
+        <option value="1.5">1.5x</option>
+        <option value="1.8">1.8x</option>
+        <option value="2">2.0x</option>
+      </select>
+    </div>
+    <input class="reading-progress" id="progress" type="range" min="1" max="1" value="0" aria-label="Reading progress">
+  </div>
+
+  <div class="nav player-nav">
+    <button id="prev" type="button" aria-label="Previous paragraph"><svg class="i"><use href="#up"/></svg></button>
+    <button id="next" type="button" aria-label="Next paragraph"><svg class="i"><use href="#down"/></svg></button>
+  </div>
 </div>
 
 <script src="/legacy/app.js"></script>
