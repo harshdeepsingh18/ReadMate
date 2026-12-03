@@ -13,8 +13,8 @@
 <symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
 <symbol id="sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
 <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
-<symbol id="play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
-<symbol id="pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+<symbol id="play-icon" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+<symbol id="pause-icon" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
 <symbol id="vol" viewBox="0 0 24 24"><path d="M11 4.7 6.5 9H3v6h3.5l4.5 4.3z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
 <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -78,12 +78,12 @@
 <div class="pop" id="pop" role="dialog" aria-live="polite"><b id="pw"></b><p id="pd"></p><button id="ps"><svg class="i" style="width:16px;height:16px"><use href="#vol"/></svg>Hear it</button></div>
 
 <div class="dock" role="group" aria-label="Reading controls">
-  <button class="play" id="play" aria-label="Read aloud"><svg class="i"><use href="#play" id="pi"/></svg></button>
+  <button class="play" id="play" type="button" aria-label="Read aloud"><svg class="i"><use href="#play-icon" id="pi"/></svg></button>
   <div class="tx">
     <b id="st">Read aloud</b>
     <span id="pos">Paragraph 1 of 5</span>
-    <span id="word-position" aria-live="polite">Word 0 / 0</span>
-    <span id="sentence-position">Sentence 0 / 0</span>
+    <span id="word-position" aria-live="off">Word 0 of 0</span>
+    <span id="sentence-position" aria-live="polite">Sentence 0 of 0</span>
   </div>
   <div class="speech-actions">
     <button class="speech-btn" id="pause" type="button" disabled>Pause</button>
