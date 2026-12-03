@@ -53,6 +53,8 @@
   <button class="tog" data-tog="rm" aria-pressed="false"><span>Reduce motion</span><span class="t"></span></button>
 
   <p class="note"><svg class="i" style="width:18px;height:18px"><use href="#shield"/></svg><span id="settings-status" role="status">Your settings are saved to your account.</span></p>
+  <button class="sidebar-reset-width" id="reset-sidebar-width" type="button">Reset sidebar width</button>
+  <div class="sidebar-resize-handle" id="sidebar-resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize settings sidebar" aria-valuemin="280" aria-valuemax="450" aria-valuenow="340" tabindex="0"></div>
 </aside>
 <div class="scrim" id="scrim"></div>
 
@@ -138,7 +140,7 @@
   </div>
   <form class="reader-chat-form" id="reader-chat-form">
     <label class="sr-only" for="reader-chat-input">Message Read Mate AI</label>
-    <textarea id="reader-chat-input" rows="2" maxlength="4000" placeholder="Message Read Mate AI..." required></textarea>
+    <textarea id="reader-chat-input" rows="2" wrap="soft" maxlength="4000" placeholder="Message Read Mate AI..." required></textarea>
     <button type="submit" id="reader-chat-send" aria-label="Send message">
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
     </button>
@@ -157,7 +159,12 @@
   </div>
 
   <div class="player-summary">
-    <b class="player-title" id="st">Read aloud</b>
+    <div class="player-title-row">
+      <b class="player-title" id="st">Read aloud</b>
+      <button class="player-toggle" id="player-toggle" type="button" aria-label="Collapse reading player" aria-expanded="true" title="Collapse reading player">
+        <svg class="i" aria-hidden="true"><use href="#down"/></svg>
+      </button>
+    </div>
     <div class="player-stats">
       <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h9l5 5v12H5z"/><path d="M14 3.5v5h5"/></svg><span id="pos">Paragraph 1 of 5</span></span>
       <span class="player-stat"><svg class="stat-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg><span id="word-position" aria-live="off">Word 0 of 0</span></span>
