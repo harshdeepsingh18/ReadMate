@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ReadAble</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Lexend:wght@400;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+<symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+<symbol id="vol" viewBox="0 0 24 24"><path d="M11 4.7 6.5 9H3v6h3.5l4.5 4.3z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+</defs></svg>
+
+<div class="app">
+<aside class="side" id="side" aria-label="Reading settings">
+  <div class="brand"><span class="mark"><svg class="i"><use href="#book"/></svg></span>ReadAble<button class="close" id="close" aria-label="Close settings"><svg class="i"><use href="#x"/></svg></button></div>
+
+  <h2 class="g" id="pl">Reader profile</h2>
+  <div class="profiles" role="group" aria-labelledby="pl">
+    <button class="prof" data-profile="standard"><span class="ic"><svg class="i"><use href="#book"/></svg></span><span><b>Standard Reader</b><span class="d">Full text, balanced spacing. Everything stays in view.</span></span></button>
+    <button class="prof" data-profile="focus"><span class="ic"><svg class="i"><use href="#focus"/></svg></span><span><b>Focus Reader</b><span class="d">One paragraph at a time, with the rest softly faded.</span></span></button>
+  </div>
+
+  <h2 class="g">Text</h2>
+  <div class="row"><span class="lb">Size</span>
+    <div class="step"><button data-size="-2" aria-label="Smaller text"><svg class="i"><use href="#minus"/></svg></button><output id="sz" aria-live="polite">20</output><button data-size="2" aria-label="Larger text"><svg class="i"><use href="#plus"/></svg></button></div></div>
+  <div class="stack"><span class="lb">Line spacing</span>
+    <div class="seg" role="group" aria-label="Line spacing"><button data-set="lh" data-val="1.5">Snug</button><button data-set="lh" data-val="1.75">Easy</button><button data-set="lh" data-val="2.05">Airy</button></div></div>
+  <div class="stack"><span class="lb">Line length</span>
+    <div class="seg" role="group" aria-label="Line length"><button data-set="w" data-val="52ch">Short</button><button data-set="w" data-val="64ch">Medium</button><button data-set="w" data-val="74ch">Long</button></div></div>
+  <div class="stack"><span class="lb">Typeface</span>
+    <div class="fonts"><button class="font" data-set="font" data-val="serif" style="font-family:var(--f-serif)"><i>Aa</i><small style="font-family:var(--ui)">Serif</small></button><button class="font" data-set="font" data-val="sans" style="font-family:var(--f-sans)"><i>Aa</i><small>Clear</small></button><button class="font" data-set="font" data-val="lexend" style="font-family:var(--f-lexend)"><i>Aa</i><small style="font-family:var(--ui)">Wide</small></button></div></div>
+  <button class="tog" data-tog="ls" aria-pressed="false"><span>Extra letter spacing</span><span class="t"></span></button>
+
+  <h2 class="g">Page</h2>
+  <div class="swatches"><button class="sw" data-set="theme" data-val="light"><s style="background:#F3EFE6"></s>Warm</button><button class="sw" data-set="theme" data-val="mist"><s style="background:#EDF1F4"></s>Mist</button><button class="sw" data-set="theme" data-val="dark"><s style="background:#171A19"></s>Night</button></div>
+  <button class="tog" data-tog="hl" aria-pressed="false" style="margin-top:10px"><span>Highlight current paragraph</span><span class="t"></span></button>
+  <button class="tog" data-tog="rm" aria-pressed="false"><span>Reduce motion</span><span class="t"></span></button>
+
+  <p class="note"><svg class="i" style="width:18px;height:18px"><use href="#shield"/></svg><span>Your settings stay on this device.</span></p>
+</aside>
+<div class="scrim" id="scrim"></div>
+
+<main class="main" id="main">
+  <div class="top">
+    <span class="crumb">Science, Grade 7 &nbsp;/&nbsp; Earth and Space</span>
+    <button class="pill openbtn" id="open"><svg class="i"><use href="#sliders"/></svg>Adjust</button>
+    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+  </div>
+  <article>
+    <p class="meta">4 minute read</p>
+    <h1>Why the Moon seems to change shape</h1>
+    <p class="lede">The Moon looks different almost every night. Here is what is really going on up there.</p>
+    <div class="reader" id="reader">
+      <p>Look up on a clear night and the Moon might be a thin silver curve. A week later it could be a bright, round disc. It can feel as though the Moon is changing, but its shape never really changes at all.</p>
+      <p>The Moon makes no light of its own. What we see is sunlight that <button class="term" data-def="To bounce light back instead of soaking it in.">reflects</button> off its surface. At any moment, half of the Moon is lit by the Sun, just as half of Earth is in daytime.</p>
+      <p>As the Moon travels in its <button class="term" data-def="The curved path one object takes around another, like the Moon around Earth.">orbit</button>, which takes about twenty-nine days, we see the lit half from different angles. When the Moon sits between us and the Sun, its bright side faces away from us. We call that a new moon.</p>
+      <p>A few days later, a sliver of the bright side comes into view. Over the next two weeks that sliver grows, until the whole face glows as a full moon. Then it shrinks again, in the same order, back to darkness.</p>
+      <p>The next time you spot a <button class="term" data-def="A thin, curved shape that is wide in the middle and pointed at both ends.">crescent</button>, remember that you are not seeing a smaller Moon. You are seeing the same Moon, from a new place along its path.</p>
+    </div>
+  </article>
+</main>
+</div>
+
+<div class="pop" id="pop" role="dialog" aria-live="polite"><b id="pw"></b><p id="pd"></p><button id="ps"><svg class="i" style="width:16px;height:16px"><use href="#vol"/></svg>Hear it</button></div>
+
+<div class="dock" role="group" aria-label="Reading controls">
+  <button class="play" id="play" aria-label="Read aloud"><svg class="i"><use href="#play" id="pi"/></svg></button>
+  <div class="tx"><b id="st">Read aloud</b><span id="pos">Paragraph 1 of 5</span></div>
+  <div class="nav"><button id="prev" aria-label="Previous paragraph"><svg class="i"><use href="#up"/></svg></button><button id="next" aria-label="Next paragraph"><svg class="i"><use href="#down"/></svg></button></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
