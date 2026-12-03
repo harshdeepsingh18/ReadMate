@@ -79,7 +79,19 @@
 
 <div class="dock" role="group" aria-label="Reading controls">
   <button class="play" id="play" aria-label="Read aloud"><svg class="i"><use href="#play" id="pi"/></svg></button>
-  <div class="tx"><b id="st">Read aloud</b><span id="pos">Paragraph 1 of 5</span></div>
+  <div class="tx">
+    <b id="st">Read aloud</b>
+    <span id="pos">Paragraph 1 of 5</span>
+    <span id="word-position" aria-live="polite">Word 0 / 0</span>
+    <span id="sentence-position">Sentence 0 / 0</span>
+  </div>
+  <div class="speech-actions">
+    <button class="speech-btn" id="pause" type="button" disabled>Pause</button>
+    <button class="speech-btn" id="stop" type="button" disabled>Stop</button>
+    <label class="speed-control" for="speed">Speed <output id="speed-value">1.0x</output>
+      <input id="speed" type="range" min="0.6" max="2" step="0.1" value="1" aria-label="Reading speed">
+    </label>
+  </div>
   <div class="nav"><button id="prev" aria-label="Previous paragraph"><svg class="i"><use href="#up"/></svg></button><button id="next" aria-label="Next paragraph"><svg class="i"><use href="#down"/></svg></button></div>
 </div>
 

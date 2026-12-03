@@ -86,6 +86,9 @@ h1{font-family:var(--read);font-weight:600;font-size:calc(var(--fs)*1.9);line-he
 .reader p{font-family:var(--read);font-size:var(--fs);line-height:var(--lh);letter-spacing:var(--ls);margin:0 0 .9em;padding:.35em .6em;margin-left:-.6em;margin-right:-.6em;border-radius:12px;cursor:pointer;transition:opacity .35s,background .3s,box-shadow .3s}
 html[data-focus="on"] .reader p:not(.active){opacity:.34}
 html[data-hl="on"] .reader p.active,.reader p.speaking{background:color-mix(in srgb,var(--hl) 42%,transparent);box-shadow:inset 3px 0 0 var(--accent)}
+.reader .sentence-active{background:color-mix(in srgb,var(--hl) 20%,transparent);border-radius:4px}
+.reader .word-active{background:var(--hl);border-radius:4px;box-shadow:0 0 0 2px var(--hl);color:var(--ink)}
+.reader .term.word-active{border-bottom-color:var(--accent)}
 .term{font:inherit;color:inherit;background:none;border:0;padding:0;border-bottom:2px dotted var(--accent);cursor:help;border-radius:2px}
 .term:hover{background:var(--accent-soft)}
 .pop{position:fixed;z-index:50;width:min(300px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px;font-family:var(--ui);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .18s,transform .18s}
@@ -93,10 +96,16 @@ html[data-hl="on"] .reader p.active,.reader p.speaking{background:color-mix(in s
 .pop b{font-size:17px;display:block}.pop p{font-size:15px!important;line-height:1.5!important;margin:4px 0 10px!important;padding:0!important;color:var(--ink2);cursor:default!important}
 .pop button{display:inline-flex;gap:6px;align-items:center;border:1.5px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px;font-size:14px}
 /* dock */
-.dock{position:fixed;z-index:20;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:8px 20px 8px 8px;box-shadow:var(--shadow);width:max-content;max-width:calc(100vw - 24px)}
+.dock{position:fixed;z-index:20;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:8px 14px 8px 8px;box-shadow:var(--shadow);width:max-content;max-width:calc(100vw - 24px)}
 .play{width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;transition:transform .15s}
 .play:active{transform:scale(.93)}
-.dock .tx{font-size:14px;color:var(--ink2);line-height:1.3}.dock .tx b{display:block;color:var(--ink);font-size:15px}
+.dock .tx{display:grid;gap:2px;min-width:126px;font-size:12px;color:var(--ink2);line-height:1.3}.dock .tx b{display:block;color:var(--ink);font-size:14px}
+.speech-actions{display:grid;gap:4px;justify-items:start}
+.speech-btn{border:1px solid var(--line);border-radius:9px;padding:3px 9px;background:var(--surface);font-size:12px}
+.speech-btn:disabled{opacity:.5;cursor:default}
+.speed-control{display:grid;grid-template-columns:auto auto;align-items:center;gap:0 5px;color:var(--ink2);font-size:11px;white-space:nowrap}
+.speed-control output{color:var(--ink);font-weight:700}
+.speed-control input{grid-column:1 / -1;width:90px;height:14px;margin:0;accent-color:var(--accent)}
 .nav{display:flex;gap:2px}.nav button{border:0;background:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--ink2)}.nav button:hover{background:var(--surface2)}
 .hint{display:none}
 @media (min-width:960px){
@@ -108,6 +117,12 @@ html[data-hl="on"] .reader p.active,.reader p.speaking{background:color-mix(in s
   article{padding:44px 40px 180px}
   .hint{display:block}
 }
-@media (max-width:420px){.dock .tx{display:none}.dock{padding-right:12px}}
+@media (max-width:560px){
+  .dock{gap:7px;padding-right:8px}
+  .dock .tx{min-width:108px;font-size:11px}
+  .speech-btn{padding:3px 6px}
+  .speed-control input{width:70px}
+  .nav button{width:30px}
+}
 html[data-motion="reduce"] *{transition:none!important;scroll-behavior:auto!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
