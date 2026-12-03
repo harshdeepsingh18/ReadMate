@@ -11,6 +11,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
 <symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
+<symbol id="sparkle" viewBox="0 0 24 24"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></symbol>
 <symbol id="sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
 <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 <symbol id="play-icon" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
@@ -62,18 +63,54 @@
     <button class="pill reader-signout" id="reader-logout" type="button">Sign out</button>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
   </div>
-  <article>
-    <p class="meta">4 minute read</p>
-    <h1>Why the Moon seems to change shape</h1>
-    <p class="lede">The Moon looks different almost every night. Here is what is really going on up there.</p>
-    <div class="reader" id="reader">
-      <p>Look up on a clear night and the Moon might be a thin silver curve. A week later it could be a bright, round disc. It can feel as though the Moon is changing, but its shape never really changes at all.</p>
-      <p>The Moon makes no light of its own. What we see is sunlight that <button class="term" data-def="To bounce light back instead of soaking it in.">reflects</button> off its surface. At any moment, half of the Moon is lit by the Sun, just as half of Earth is in daytime.</p>
-      <p>As the Moon travels in its <button class="term" data-def="The curved path one object takes around another, like the Moon around Earth.">orbit</button>, which takes about twenty-nine days, we see the lit half from different angles. When the Moon sits between us and the Sun, its bright side faces away from us. We call that a new moon.</p>
-      <p>A few days later, a sliver of the bright side comes into view. Over the next two weeks that sliver grows, until the whole face glows as a full moon. Then it shrinks again, in the same order, back to darkness.</p>
-      <p>The next time you spot a <button class="term" data-def="A thin, curved shape that is wide in the middle and pointed at both ends.">crescent</button>, remember that you are not seeing a smaller Moon. You are seeing the same Moon, from a new place along its path.</p>
-    </div>
-  </article>
+  <div class="reader-workspace">
+    <article>
+      <p class="meta">4 minute read</p>
+      <h1>Why the Moon seems to change shape</h1>
+      <p class="lede">The Moon looks different almost every night. Here is what is really going on up there.</p>
+      <div class="reader" id="reader">
+        <p>Look up on a clear night and the Moon might be a thin silver curve. A week later it could be a bright, round disc. It can feel as though the Moon is changing, but its shape never really changes at all.</p>
+        <p>The Moon makes no light of its own. What we see is sunlight that <button class="term" data-def="To bounce light back instead of soaking it in.">reflects</button> off its surface. At any moment, half of the Moon is lit by the Sun, just as half of Earth is in daytime.</p>
+        <p>As the Moon travels in its <button class="term" data-def="The curved path one object takes around another, like the Moon around Earth.">orbit</button>, which takes about twenty-nine days, we see the lit half from different angles. When the Moon sits between us and the Sun, its bright side faces away from us. We call that a new moon.</p>
+        <p>A few days later, a sliver of the bright side comes into view. Over the next two weeks that sliver grows, until the whole face glows as a full moon. Then it shrinks again, in the same order, back to darkness.</p>
+        <p>The next time you spot a <button class="term" data-def="A thin, curved shape that is wide in the middle and pointed at both ends.">crescent</button>, remember that you are not seeing a smaller Moon. You are seeing the same Moon, from a new place along its path.</p>
+      </div>
+    </article>
+
+    <aside class="summary-panel" aria-labelledby="summary-heading">
+      <div class="summary-heading">
+        <span class="summary-sparkle" aria-hidden="true"><svg class="i"><use href="#sparkle"/></svg></span>
+        <div>
+          <span class="summary-eyebrow">Study support</span>
+          <h2 id="summary-heading">AI Summary</h2>
+        </div>
+      </div>
+      <p class="summary-description">Create a clear overview of the material you are reading.</p>
+      <div class="summary-modes" role="group" aria-label="Summary format">
+        <button type="button" data-summary-mode="short" aria-pressed="true">Short Summary</button>
+        <button type="button" data-summary-mode="detailed" aria-pressed="false">Detailed Summary</button>
+        <button type="button" data-summary-mode="key_points" aria-pressed="false">Key Points</button>
+      </div>
+      <button class="summary-generate" id="generate-summary" type="button">
+        <svg class="i" aria-hidden="true"><use href="#sparkle"/></svg>
+        <span>Generate Summary</span>
+      </button>
+      <div class="summary-loading" id="summary-loading" role="status" hidden>
+        <span class="summary-spinner" aria-hidden="true"></span>
+        <span>Generating summary…</span>
+      </div>
+      <p class="summary-error" id="summary-error" role="alert" hidden></p>
+      <section class="summary-result" id="summary-result" aria-label="Generated summary" hidden>
+        <div class="summary-result-heading">
+          <span id="summary-type">Short Summary</span>
+          <button class="summary-copy" id="copy-summary" type="button">Copy</button>
+        </div>
+        <div class="summary-content" id="summary-text"></div>
+        <p class="summary-copy-status" id="summary-copy-status" role="status" aria-live="polite"></p>
+        <button class="summary-regenerate" id="regenerate-summary" type="button">Regenerate summary</button>
+      </section>
+    </aside>
+  </div>
 </main>
 </div>
 
@@ -111,7 +148,7 @@
         <option value="2">2.0x</option>
       </select>
     </div>
-    <input class="reading-progress" id="progress" type="range" min="1" max="1" value="0" aria-label="Reading progress">
+    <input class="reading-progress" id="progress" type="range" min="0" max="1" value="0" aria-label="Reading progress">
   </div>
 
   <div class="nav player-nav">

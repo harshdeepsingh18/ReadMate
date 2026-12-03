@@ -98,7 +98,7 @@ html[data-hl="on"] .reader p.active,.reader p.speaking{background:color-mix(in s
 .pop button{display:inline-flex;gap:6px;align-items:center;border:1.5px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px;font-size:14px}
 /* Read aloud player */
 .dock{
-  --player-forest:#214b3b;--player-sage:#7d9674;--player-pale:#e9efe3;
+  --player-forest:#214b3b;--player-sage:#7d9674;
   --player-ivory:#fbf9f2;--player-text:#26372e;--player-muted:#6d786e;
   position:fixed;z-index:20;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));
   transform:translateX(-50%);width:min(1100px,calc(100vw - 356px));
