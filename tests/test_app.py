@@ -19,6 +19,16 @@ class ReadAbleApiTests(unittest.TestCase):
         readable.app.config.update(TESTING=True, SECRET_KEY="test-secret")
         readable.init_db()
         self.client = readable.app.test_client()
+        self.index_document_patch = patch.object(
+            readable, "index_document", return_value=1
+        )
+        self.index_document_mock = self.index_document_patch.start()
+        self.addCleanup(self.index_document_patch.stop)
+        self.delete_document_patch = patch.object(
+            readable, "delete_document_chunks", return_value=1
+        )
+        self.delete_document_mock = self.delete_document_patch.start()
+        self.addCleanup(self.delete_document_patch.stop)
 
     def tearDown(self):
         readable.DATABASE = self.original_database
@@ -117,13 +127,20 @@ class ReadAbleApiTests(unittest.TestCase):
             "/api/materials/text",
             json={"title": "Moon phases", "text": "The Moon reflects sunlight. It orbits Earth."},
         ).get_json()
-        gemini_response = io.BytesIO(json.dumps({
-            "candidates": [{
-                "content": {"parts": [{"text": "The Moon reflects sunlight toward Earth."}]}
-            }]
-        }).encode("utf-8"))
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
-            with patch.object(readable, "urlopen", return_value=gemini_response) as send:
+        chunks = [{
+            "text": "The Moon reflects sunlight. It orbits Earth.",
+            "page_number": 1,
+            "title": "Moon phases",
+        }]
+        with patch.object(readable, "retrieve_chunks", return_value=chunks) as retrieve:
+            with patch.object(
+                readable,
+                "generate_answer",
+                return_value={
+                    "answer": "The Moon reflects sunlight toward Earth.",
+                    "sources": ["Moon phases, page 1"],
+                },
+            ) as generate:
                 response = self.client.post(
                     "/api/chat",
                     json={
@@ -139,29 +156,25 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(response.get_json()["success"], True)
         self.assertIn("reflects sunlight", response.get_json()["answer"])
-        self.assertNotIn("test-key", response.get_data(as_text=True))
-        gemini_request = send.call_args.args[0]
-        payload = json.loads(gemini_request.data)
         self.assertEqual(
-            [item["role"] for item in payload["contents"]],
-            ["user", "model", "user"],
+            retrieve.call_args.args,
+            ("Why can I see the Moon?", 1, material["id"]),
         )
-        self.assertIn("The Moon reflects sunlight. It orbits Earth.",
-                      payload["systemInstruction"]["parts"][0]["text"])
-        self.assertIn("beginner-friendly", payload["systemInstruction"]["parts"][0]["text"])
-        self.assertEqual(gemini_request.get_header("X-goog-api-key"), "test-key")
+        self.assertIn("Conversation history:", generate.call_args.args[0])
+        self.assertEqual(generate.call_args.args[1], chunks)
+        self.assertEqual(response.get_json()["sources"], ["Moon phases, page 1"])
         with readable.get_db() as db:
             self.assertEqual(
                 db.execute("SELECT COUNT(*) FROM chat_conversations").fetchone()[0],
                 0,
             )
 
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
-            with patch.object(readable, "urlopen", return_value=io.BytesIO(json.dumps({
-                "candidates": [{
-                    "content": {"parts": [{"text": "The Moon reflects sunlight."}]}
-                }]
-            }).encode("utf-8"))):
+        with patch.object(readable, "retrieve_chunks", return_value=chunks):
+            with patch.object(
+                readable,
+                "generate_answer",
+                return_value={"answer": "The Moon reflects sunlight.", "sources": []},
+            ):
                 alias = self.client.post(
                     "/api/materials/{}/chat".format(material["id"]),
                     json={"message": "Why can I see the Moon?"},
@@ -183,15 +196,17 @@ class ReadAbleApiTests(unittest.TestCase):
         )
         self.client.post("/api/logout")
         self.signup("other@example.com", "Other Student")
-        with patch.object(readable, "urlopen") as send:
-            denied = self.client.post(
-                "/api/materials/{}/chat".format(material["id"]),
-                json={"message": "Tell me about the Moon."},
-            )
+        with patch.object(readable, "retrieve_chunks") as retrieve:
+            with patch.object(readable, "generate_answer") as generate:
+                denied = self.client.post(
+                    "/api/materials/{}/chat".format(material["id"]),
+                    json={"message": "Tell me about the Moon."},
+                )
         self.assertEqual(denied.status_code, 404)
-        send.assert_not_called()
+        retrieve.assert_not_called()
+        generate.assert_not_called()
 
-    def test_reader_chat_requires_login_and_reports_gemini_errors(self):
+    def test_reader_chat_requires_login_and_reports_rag_errors(self):
         self.assertEqual(
             self.client.post("/api/chat", json={"material_id": 1, "message": "Hello"}).status_code,
             401,
@@ -214,23 +229,28 @@ class ReadAbleApiTests(unittest.TestCase):
             self.client.post(path, json={"message": "Hello", "history": [{"role": "nope"}]}).status_code,
             400,
         )
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
-            with patch.object(readable, "urlopen", side_effect=URLError("offline")):
+        with patch.object(readable, "retrieve_chunks", return_value=[]):
+            with patch.object(
+                readable,
+                "generate_answer",
+                side_effect=readable.OllamaError("Could not reach Ollama."),
+            ):
                 response = self.client.post(path, json={"message": "Explain the reading."})
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json()["success"], False)
-        self.assertIn("Could not reach", response.get_json()["error"])
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
-            with patch.object(
-                readable, "urlopen", return_value=io.BytesIO(b'{"candidates":[]}')
-            ):
-                empty_response = self.client.post(
-                    "/api/chat",
-                    json={"material_id": material["id"], "message": "Explain the reading."},
-                )
-        self.assertEqual(empty_response.status_code, 502)
+        self.assertIn("Ollama", response.get_json()["error"])
+        with patch.object(
+            readable,
+            "retrieve_chunks",
+            side_effect=readable.EmbeddingError("Could not create an embedding."),
+        ):
+            empty_response = self.client.post(
+                "/api/chat",
+                json={"material_id": material["id"], "message": "Explain the reading."},
+            )
+        self.assertEqual(empty_response.status_code, 503)
         self.assertEqual(empty_response.get_json()["success"], False)
-        self.assertIn("could not process", empty_response.get_json()["error"])
+        self.assertIn("embedding", empty_response.get_json()["error"])
 
     def test_reader_chat_returns_json_for_unhandled_server_errors(self):
         self.signup()
@@ -243,7 +263,7 @@ class ReadAbleApiTests(unittest.TestCase):
         try:
             with patch.object(
                 readable,
-                "generate_gemini_response",
+                "retrieve_chunks",
                 side_effect=RuntimeError("test backend failure"),
             ):
                 response = self.client.post(
@@ -284,6 +304,72 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("valid PDF", response.get_json()["error"])
 
+    def test_pasted_text_is_indexed_on_page_one_and_index_failure_rolls_back(self):
+        self.signup()
+        with patch.object(readable, "index_document", return_value=1) as index:
+            created = self.client.post(
+                "/api/materials/text",
+                json={"title": "Pasted lesson", "text": "Pasted content on page one."},
+            )
+        self.assertEqual(created.status_code, 201, created.get_json())
+        material_id = created.get_json()["id"]
+        index.assert_called_once_with(
+            1,
+            material_id,
+            "Pasted lesson",
+            "Pasted content on page one.",
+            page_texts=["Pasted content on page one."],
+        )
+
+        with patch.object(
+            readable,
+            "index_document",
+            side_effect=readable.EmbeddingError("embedding failed"),
+        ):
+            failed = self.client.post(
+                "/api/materials/text",
+                json={"title": "Failed lesson", "text": "This should not remain."},
+            )
+        self.assertEqual(failed.status_code, 503)
+        self.assertIn("embeddings", failed.get_json()["error"])
+        remaining = self.client.get("/api/materials").get_json()
+        self.assertEqual([item["id"] for item in remaining], [material_id])
+
+    def test_document_delete_removes_vectors_for_owned_document_only(self):
+        self.signup()
+        material = self.client.post(
+            "/api/materials/text",
+            json={"title": "Private notes", "text": "Private document text."},
+        ).get_json()
+        with patch.object(readable, "delete_document_chunks", return_value=2) as delete:
+            deleted = self.client.delete(
+                "/api/materials/{}".format(material["id"])
+            )
+        self.assertEqual(deleted.status_code, 200)
+        delete.assert_called_once_with(1, material["id"])
+        self.assertEqual(
+            self.client.get("/api/materials/{}".format(material["id"])).status_code,
+            404,
+        )
+
+        retained = self.client.post(
+            "/api/materials/text",
+            json={"title": "Retained notes", "text": "Keep this row if cleanup fails."},
+        ).get_json()
+        with patch.object(
+            readable,
+            "delete_document_chunks",
+            side_effect=readable.RagError("cleanup failed"),
+        ):
+            cleanup_failure = self.client.delete(
+                "/api/materials/{}".format(retained["id"])
+            )
+        self.assertEqual(cleanup_failure.status_code, 502)
+        self.assertEqual(
+            self.client.get("/api/materials/{}".format(retained["id"])).status_code,
+            200,
+        )
+
     def test_pdf_text_is_extracted_and_stored(self):
         self.signup()
         document = pymupdf.open()
@@ -292,16 +378,25 @@ class ReadAbleApiTests(unittest.TestCase):
         pdf = document.tobytes()
         document.close()
 
-        response = self.client.post(
-            "/api/materials/upload",
-            data={"file": (io.BytesIO(pdf), "lesson.pdf")},
-            content_type="multipart/form-data",
-        )
+        with patch.object(readable, "index_document", return_value=2) as index:
+            response = self.client.post(
+                "/api/materials/upload",
+                data={"file": (io.BytesIO(pdf), "lesson.pdf")},
+                content_type="multipart/form-data",
+            )
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertIn("page one", response.get_json()["text"])
         self.assertIn("page two", response.get_json()["text"])
         self.assertFalse(response.get_json()["ocr_used"])
         self.assertEqual(response.get_json()["language"], "en-IN")
+        index_args = index.call_args.args
+        self.assertEqual(index_args[0], 1)
+        self.assertEqual(index_args[1], response.get_json()["id"])
+        self.assertEqual(index_args[2], "lesson")
+        self.assertIn("page one", index_args[3])
+        self.assertEqual(len(index.call_args.kwargs["page_texts"]), 2)
+        self.assertIn("page one", index.call_args.kwargs["page_texts"][0])
+        self.assertIn("page two", index.call_args.kwargs["page_texts"][1])
         stored = self.client.get("/api/materials/" + str(response.get_json()["id"]))
         self.assertEqual(stored.get_json()["file_name"], "lesson.pdf")
         self.assertFalse(stored.get_json()["ocr_used"])
@@ -548,22 +643,29 @@ class ReadAbleApiTests(unittest.TestCase):
             "/api/materials/text",
             json={"title": "Photosynthesis", "text": "Plants use sunlight to make food."},
         ).get_json()
-        responses = [
-            io.BytesIO(json.dumps({
-                "candidates": [{
-                    "content": {"parts": [{"text": "Plants make their own food using sunlight."}]}
-                }]
-            }).encode("utf-8")),
-            io.BytesIO(json.dumps({
-                "candidates": [{
-                    "content": {"parts": [{"text": "Sunlight provides the energy."}]}
-                }]
-            }).encode("utf-8")),
-        ]
+        gemini_response = io.BytesIO(json.dumps({
+            "candidates": [{
+                "content": {"parts": [{"text": "Plants make their own food using sunlight."}]}
+            }]
+        }).encode("utf-8"))
         path = "/api/materials/{}/summary".format(material["id"])
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
-            with patch.object(readable, "urlopen", side_effect=responses) as send:
+            with patch.object(readable, "urlopen", return_value=gemini_response) as send:
                 simplified = self.client.post(path, json={"mode": "simplify"})
+        chunks = [{
+            "text": "Plants use sunlight to make food.",
+            "page_number": 1,
+            "title": "Photosynthesis",
+        }]
+        with patch.object(readable, "retrieve_chunks", return_value=chunks):
+            with patch.object(
+                readable,
+                "generate_answer",
+                return_value={
+                    "answer": "Sunlight provides the energy.",
+                    "sources": ["Photosynthesis, page 1"],
+                },
+            ):
                 answer = self.client.post(
                     "/api/materials/{}/ask".format(material["id"]),
                     json={"question": "What does sunlight provide?"},
@@ -575,12 +677,8 @@ class ReadAbleApiTests(unittest.TestCase):
         self.assertEqual(answer.status_code, 200, answer.get_json())
         self.assertIn("Sunlight provides", answer.get_json()["answer"])
         simplify_prompt = json.loads(send.call_args_list[0].args[0].data)["contents"][0]["parts"][0]["text"]
-        ask_request = send.call_args_list[1].args[0]
-        ask_prompt = json.loads(ask_request.data)["contents"][0]["parts"][0]["text"]
         self.assertIn("Plants use sunlight to make food.", simplify_prompt)
-        self.assertIn("Plants use sunlight to make food.", ask_prompt)
-        self.assertIn("What does sunlight provide?", ask_prompt)
-        self.assertEqual(ask_request.get_header("X-goog-api-key"), "test-key")
+        self.assertEqual(answer.get_json()["sources"], ["Photosynthesis, page 1"])
 
         self.assertEqual(
             self.client.post("/api/materials/{}/ask".format(material["id"]),
